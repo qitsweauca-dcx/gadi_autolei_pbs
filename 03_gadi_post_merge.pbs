@@ -1,0 +1,265 @@
+#!/bin/bash
+# ==============================================================================
+# Stage 2 (PBS Pro on NCI Gadi): Aggregate Results, Phase Analysis,
+# Optional Auto-Picker Filtering, Cluster, Merge, SHELX & SHELXT
+# ==============================================================================
+# Normally submitted via ./submit_pipeline.sh with -W depend=afterok:<XDS_JOBID>
+#PBS -N autolei_post
+#PBS -l walltime=01:00:00
+#PBS -l wd
+#PBS -j oe
+
+set -euo pipefail
+
+SCRIPT_DIR="${AUTOLEI_SCRIPT_DIR:-$PBS_O_WORKDIR}"
+# shellcheck source=config.env
+source "${SCRIPT_DIR}/config.env"
+
+PROJECT_DIR="${PROJECT_DIR%/}"
+
+module purge
+if [[ "${USE_SINGULARITY}" == "true" ]]; then
+  module load "${MODULE_SINGULARITY}"
+else
+  module load "${MODULE_PYTHON}"
+  # shellcheck disable=SC1091
+  source "${AUTOLEI_VENV}/bin/activate"
+fi
+
+POST_CORES="${PBS_NCPUS:-${POST_NCPUS}}"
+export PATH="${XDS_BIN_DIR}:${PATH}"
+export QT_QPA_PLATFORM=offscreen
+export MPLBACKEND=Agg
+export OMP_NUM_THREADS="${POST_CORES}"
+export OPENBLAS_NUM_THREADS=1
+export MKL_NUM_THREADS=1
+
+STAGE2_SCRATCH="${PBS_JOBFS:-/tmp}/autolei_s2_$$"
+export AUTOLEI_CONFIG_HOME="${STAGE2_SCRATCH}/config"
+export AUTOLEI_DATA_HOME="${STAGE2_SCRATCH}/data"
+export AUTOLEI_SETTINGS="${STAGE2_SCRATCH}/setting.ini"
+export SINGULARITY_CACHEDIR="${STAGE2_SCRATCH}/singularity_cache"
+mkdir -p "${AUTOLEI_CONFIG_HOME}" "${AUTOLEI_DATA_HOME}" "${SINGULARITY_CACHEDIR}"
+cleanup_s2() { rm -rf "${STAGE2_SCRATCH}"; }
+trap cleanup_s2 EXIT
+trap 'cleanup_s2; exit 143' TERM
+trap 'cleanup_s2; exit 130' INT
+
+cat > "${AUTOLEI_SETTINGS}" <<EOF
+[General]
+window_scaling = False
+multi-process = True
+max_core = ${POST_CORES}
+path_filter = ${PATH_FILTER}
+
+[XDSInput]
+max_core = ${POST_CORES}
+max_job = 1
+use_relative_path = True
+
+[XDSRunner]
+use_short_path = True
+engine_hkl_analysis = SU
+rerun_failed = False
+
+[Cluster]
+cell_cluster_distance = ${PHASE_CUTOFF}
+EOF
+
+BIND_PATHS="/scratch,/g/data,${PBS_JOBFS:-${STAGE2_SCRATCH}}"
+
+run_cmd() {
+  if [[ "${USE_SINGULARITY}" == "true" ]]; then
+    singularity exec \
+      --bind "${BIND_PATHS}" \
+      --env "QT_QPA_PLATFORM=offscreen" \
+      --env "MPLBACKEND=Agg" \
+      --env "OMP_NUM_THREADS=${POST_CORES}" \
+      --env "OPENBLAS_NUM_THREADS=1" \
+      --env "MKL_NUM_THREADS=1" \
+      --env "AUTOLEI_CONFIG_HOME=${AUTOLEI_CONFIG_HOME}" \
+      --env "AUTOLEI_DATA_HOME=${AUTOLEI_DATA_HOME}" \
+      --env "AUTOLEI_SETTINGS=${AUTOLEI_SETTINGS}" \
+      --env "PREPEND_PATH=${XDS_BIN_DIR}" \
+      "${SIF_IMAGE}" "$@"
+  else
+    "$@"
+  fi
+}
+
+echo "=================================================================="
+echo "AutoLEI Gadi Stage 2: Post-Processing & Merge"
+echo "  Job ID      : ${PBS_JOBID}"
+echo "  Project Dir : ${PROJECT_DIR}"
+echo "  CPUs        : ${PBS_NCPUS}"
+echo "  Cell Mode   : ${USE_CELL_MODE}"
+echo "=================================================================="
+
+# 1. Rebuild unified xdsrunner.xlsx (or xdsrunner2.xlsx) from completed parallel runs
+echo "[1/6] Refreshing aggregated Excel statistics ..."
+USE_CELL_PY="False"
+if [[ "${USE_CELL_MODE}" == "true" || "${PARALLEL_MODE}" == "refine" ]]; then
+  USE_CELL_PY="True"
+fi
+PF_PY="False"
+if [[ "${PATH_FILTER}" == "true" ]]; then
+  PF_PY="True"
+fi
+run_cmd python3 - "${PROJECT_DIR}" "${USE_CELL_PY}" "${PF_PY}" <<'PYEOF'
+import sys
+from autolei.workflows import XDSBatchWorkflow
+project_dir, use_cell_s, pf_s = sys.argv[1:4]
+wf = XDSBatchWorkflow(path_filter=(pf_s == "True"))
+out = wf.refresh_results(project_dir, use_cell=(use_cell_s == "True"))
+print("Updated workbook:", out)
+PYEOF
+
+# 2. Read-only cell grouping & symmetry evidence (phase-analyse)
+if [[ "${RUN_PHASE_ANALYSE}" == "true" ]]; then
+  echo "[2/6] Running phase-analyse (cutoff=${PHASE_CUTOFF}) ..."
+  PHASE_OUT="${PROJECT_DIR}/phase_reports"
+  mkdir -p "${PHASE_OUT}"
+  PF_FLAG=()
+  if [[ "${PATH_FILTER}" == "true" ]]; then
+    PF_FLAG+=(--path-filter)
+  fi
+  if [[ "${PHASE_COMPARE_CORRECT}" == "true" ]]; then
+    # Keep candidate CORRECT trials OUTSIDE PROJECT_DIR so Round-2 discovery/CellCorr never touches them
+    CORRECT_TRIALS_DIR="$(dirname "${PROJECT_DIR}")/$(basename "${PROJECT_DIR}")_correct_trials"
+    mkdir -p "${CORRECT_TRIALS_DIR}"
+    PF_FLAG+=(--compare-correct --correct-dir "${CORRECT_TRIALS_DIR}")
+  fi
+  set +e
+  run_cmd autolei-process phase-analyse "${PROJECT_DIR}" \
+    --cutoff "${PHASE_CUTOFF}" \
+    --output-dir "${PHASE_OUT}" \
+    --json \
+    ${PF_FLAG[@]+"${PF_FLAG[@]}"} \
+    > "${PHASE_OUT}/phase_stdout.json"
+  PHASE_RC=$?
+  set -e
+  if [[ "${PHASE_RC}" -eq 1 && "${CONTINUE_ON_DATASET_FAILURE}" == "true" ]]; then
+    echo "WARNING: phase-analyse reported PARTIAL status (rc=1); continuing because CONTINUE_ON_DATASET_FAILURE=true." >&2
+  elif [[ "${PHASE_RC}" -ne 0 ]]; then
+    echo "ERROR: phase-analyse failed (rc=${PHASE_RC}). See ${PHASE_OUT}/phase_stdout.json." >&2
+    exit "${PHASE_RC}"
+  fi
+fi
+
+# 3. Optional automated xdspicker.xlsx generation from xdsrunner workbook
+if [[ "${AUTO_FILTER_PICKER}" == "true" ]]; then
+  echo "[3/6] Auto-filtering workbook into xdspicker.xlsx ..."
+  run_cmd python3 - "${PROJECT_DIR}" "${USE_CELL_PY}" "${PICKER_MIN_ISA}" "${PICKER_MIN_CC12}" "${PICKER_MIN_COMPLETENESS}" "${PICKER_SG}" <<'PYEOF'
+import os, shutil, sys
+import pandas as pd
+
+project_dir, use_cell_s, min_isa_s, min_cc12_s, min_comp_s, target_sg = sys.argv[1:7]
+use_cell = use_cell_s == "True"
+src_name = "xdsrunner2.xlsx" if use_cell else "xdsrunner.xlsx"
+src_path = os.path.join(project_dir, src_name)
+if not os.path.isfile(src_path):
+    src_path = os.path.join(project_dir, "xdsrunner.xlsx")
+if not os.path.isfile(src_path):
+    raise SystemExit(f"ERROR: Workbook not found: {src_path}")
+
+df = pd.read_excel(src_path, engine="openpyxl").dropna(how="all")
+if "Path" not in df.columns:
+    raise SystemExit(f"ERROR: {src_path} is missing 'Path' column.")
+
+mask = df["Path"].notna() & (df["Path"].astype(str).str.strip() != "")
+
+def apply_min(cur_mask, col_candidates, threshold_str):
+    s = str(threshold_str or "").strip().lower()
+    if s in ("", "0", "false", "none"):
+        return cur_mask
+    val = float(s)
+    if val <= 0:
+        return cur_mask
+    for col in col_candidates:
+        if col in df.columns:
+            num = pd.to_numeric(df[col], errors="coerce")
+            return cur_mask & num.notna() & (num >= val)
+    return cur_mask
+
+mask = apply_min(mask, ["ISa", "Isa", "ISA"], min_isa_s)
+mask = apply_min(mask, ["CC1/2", "CC12", "CC_1/2"], min_cc12_s)
+mask = apply_min(mask, ["Completeness", "Compl.", "Comp."], min_comp_s)
+
+if target_sg.strip():
+    for col in ("Space group", "SG"):
+        if col in df.columns:
+            sg_series = df[col].astype(str).str.strip().str.replace(r"\.0$", "", regex=True)
+            mask = mask & (sg_series == target_sg.strip())
+            break
+
+picked = df[mask].copy()
+if len(picked) < 2:
+    raise SystemExit(
+        f"ERROR: Auto-filter selected only {len(picked)}/{len(df)} dataset(s) from {os.path.basename(src_path)}. "
+        "At least 2 datasets are required for merge/cluster. Relax PICKER_* thresholds in config.env."
+    )
+
+out_path = os.path.join(project_dir, "xdspicker.xlsx")
+if os.path.isfile(out_path):
+    shutil.copy2(out_path, out_path + ".bak")
+tmp_path = out_path + ".tmp.xlsx"
+picked.to_excel(tmp_path, index=False, engine="openpyxl")
+os.replace(tmp_path, out_path)
+print(f"Auto-filtered {len(picked)}/{len(df)} datasets from {os.path.basename(src_path)} -> {out_path}")
+PYEOF
+fi
+
+# 4. Optional XSCALE merge (MUST run BEFORE cluster so merge/XSCALE.LP & correlation-inputs.json exist)
+if [[ "${RUN_MERGE}" == "true" ]]; then
+  echo "[4/6] Running merge (folder=${MERGE_FOLDER}) ..."
+  MERGE_FLAGS=(--folder "${MERGE_FOLDER}")
+  if [[ "${MERGE_ACCEPT_WARNINGS}" == "true" ]]; then
+    MERGE_FLAGS+=(--accept-warnings)
+  fi
+  run_cmd autolei-process --json merge "${PROJECT_DIR}" "${MERGE_FLAGS[@]}" \
+    > "${PROJECT_DIR}/merge_result.json"
+fi
+
+# 5. Optional intensity-based clustering (reads ${PROJECT_DIR}/merge/XSCALE.LP + correlation-inputs.json)
+if [[ "${RUN_CLUSTER}" == "true" ]]; then
+  if [[ "${MERGE_FOLDER}" != "merge" ]]; then
+    echo "WARNING: AutoLEI 'cluster' reads '${PROJECT_DIR}/merge/XSCALE.LP', but MERGE_FOLDER='${MERGE_FOLDER}'." >&2
+  fi
+  echo "[5/6] Running cluster (distance=${CLUSTER_DISTANCE}) ..."
+  run_cmd autolei-process --json cluster "${PROJECT_DIR}" "${CLUSTER_DISTANCE}" \
+    > "${PROJECT_DIR}/cluster_result.json"
+fi
+
+# 6. Optional SHELX export & SHELXT structure solution (independent of RUN_MERGE for --stage2-only reruns)
+if [[ "${RUN_SHELX}" == "true" ]]; then
+  if [[ ! -d "${PROJECT_DIR}/${MERGE_FOLDER}" ]]; then
+    echo "ERROR: RUN_SHELX=true but merged folder does not exist: ${PROJECT_DIR}/${MERGE_FOLDER}. Run merge first." >&2
+    exit 1
+  fi
+  echo "[6/6] Running SHELX export (XDSCONV -> .hkl/.ins/.P4P) ..."
+  run_cmd autolei-process --json shelx "${PROJECT_DIR}" --folder "${MERGE_FOLDER}" \
+    > "${PROJECT_DIR}/shelx_result.json"
+fi
+
+if [[ "${RUN_SHELXT}" == "true" ]]; then
+  if [[ ! -d "${PROJECT_DIR}/${MERGE_FOLDER}" ]]; then
+    echo "ERROR: RUN_SHELXT=true but merged folder does not exist: ${PROJECT_DIR}/${MERGE_FOLDER}." >&2
+    exit 1
+  fi
+  echo "[6/6] Running SHELXT on ${PROJECT_DIR}/${MERGE_FOLDER} ..."
+  run_cmd python3 - "${PROJECT_DIR}/${MERGE_FOLDER}" <<'PYEOF'
+import pathlib, sys
+from autolei.src.external_tools import require_executable, run_external
+
+merge_dir = pathlib.Path(sys.argv[1])
+ins_files = sorted(merge_dir.glob("*.ins"))
+if not ins_files:
+    raise SystemExit(f"ERROR: No .ins file found in {merge_dir} for SHELXT (run with RUN_SHELX=true first).")
+target = next((p for p in ins_files if p.stem.lower() == "autolei"), ins_files[0])
+shelxt_exec = require_executable("shelxt")
+run_external([shelxt_exec, target.stem], cwd=str(merge_dir), check=True)
+print(f"SHELXT completed for {target.name} in {merge_dir}")
+PYEOF
+fi
+
+echo "Stage 2 post-processing pipeline completed successfully."

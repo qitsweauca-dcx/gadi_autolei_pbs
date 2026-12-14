@@ -1,0 +1,23 @@
+# Python bytecode & local caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Local PBS runtime artifacts, logs & submitted snapshots
+pbs_logs/
+submitted_*.pbs
+*.o[0-9]*
+*.e[0-9]*
+*.OU
+*.ER
+tasks.txt
+failed_datasets_*.tsv
+failed_*_r*.tsv
+
+# Local user presets & temporary files
+*.bak
+*.tmp
+*.swp
+.DS_Store
+Thumbs.db

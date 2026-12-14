@@ -1,0 +1,129 @@
+#!/bin/bash
+# ==============================================================================
+# Stage 0 (PBS Pro on NCI Gadi): Raw Image Conversion (MRC/EMD/NXS -> SMV .img)
+# ==============================================================================
+# Submitted via ./submit_pipeline.sh --with-convert
+#PBS -N autolei_convert
+#PBS -l walltime=02:00:00
+#PBS -l wd
+#PBS -j oe
+
+set -euo pipefail
+
+SCRIPT_DIR="${AUTOLEI_SCRIPT_DIR:-$PBS_O_WORKDIR}"
+# shellcheck source=config.env
+source "${SCRIPT_DIR}/config.env"
+
+PROJECT_DIR="${PROJECT_DIR%/}"
+
+module purge
+if [[ "${USE_SINGULARITY}" == "true" ]]; then
+  module load "${MODULE_SINGULARITY}"
+else
+  module load "${MODULE_PYTHON}"
+  # shellcheck disable=SC1091
+  source "${AUTOLEI_VENV}/bin/activate"
+fi
+
+CONV_CORES="${PBS_NCPUS:-${CONVERT_NCPUS}}"
+export PATH="${XDS_BIN_DIR}:${PATH}"
+export QT_QPA_PLATFORM=offscreen
+export MPLBACKEND=Agg
+export OMP_NUM_THREADS="${CONV_CORES}"
+export OPENBLAS_NUM_THREADS=1
+export MKL_NUM_THREADS=1
+
+if [[ "${CONVERT_USE_IOINTENSIVE}" == "true" && -d "/iointensive" ]]; then
+  STAGE0_SCRATCH="/iointensive/autolei_s0_${PBS_JOBID:-$$}"
+else
+  STAGE0_SCRATCH="${PBS_JOBFS:-/tmp}/autolei_s0_$$"
+fi
+export TMPDIR="${STAGE0_SCRATCH}/tmp"
+export AUTOLEI_CONFIG_HOME="${STAGE0_SCRATCH}/config"
+export AUTOLEI_DATA_HOME="${STAGE0_SCRATCH}/data"
+export AUTOLEI_SETTINGS="${STAGE0_SCRATCH}/setting.ini"
+export SINGULARITY_CACHEDIR="${STAGE0_SCRATCH}/singularity_cache"
+mkdir -p "${TMPDIR}" "${AUTOLEI_CONFIG_HOME}" "${AUTOLEI_DATA_HOME}" "${SINGULARITY_CACHEDIR}"
+cleanup_s0() { rm -rf "${STAGE0_SCRATCH}"; }
+trap cleanup_s0 EXIT
+trap 'cleanup_s0; exit 143' TERM
+trap 'cleanup_s0; exit 130' INT
+
+XDS_PROCS_PER_JOB=$(( NCORES_PER_TASK / XDS_MAX_JOB ))
+if (( XDS_PROCS_PER_JOB < 1 )); then
+  XDS_PROCS_PER_JOB=1
+fi
+
+cat > "${AUTOLEI_SETTINGS}" <<EOF
+[General]
+window_scaling = False
+multi-process = True
+max_core = ${CONV_CORES}
+path_filter = ${PATH_FILTER}
+
+[XDSInput]
+max_core = ${XDS_PROCS_PER_JOB}
+max_job = ${XDS_MAX_JOB}
+use_relative_path = True
+EOF
+
+BIND_PATHS="/scratch,/g/data"
+if [[ -n "${PBS_JOBFS:-}" ]]; then
+  BIND_PATHS="${BIND_PATHS},${PBS_JOBFS}"
+fi
+if [[ "${CONVERT_USE_IOINTENSIVE}" == "true" && -d "/iointensive" ]]; then
+  BIND_PATHS="${BIND_PATHS},/iointensive"
+fi
+
+run_cmd() {
+  if [[ "${USE_SINGULARITY}" == "true" ]]; then
+    singularity exec \
+      --bind "${BIND_PATHS}" \
+      --env "QT_QPA_PLATFORM=offscreen" \
+      --env "MPLBACKEND=Agg" \
+      --env "OMP_NUM_THREADS=${CONV_CORES}" \
+      --env "OPENBLAS_NUM_THREADS=1" \
+      --env "MKL_NUM_THREADS=1" \
+      --env "TMPDIR=${TMPDIR}" \
+      --env "AUTOLEI_CONFIG_HOME=${AUTOLEI_CONFIG_HOME}" \
+      --env "AUTOLEI_DATA_HOME=${AUTOLEI_DATA_HOME}" \
+      --env "AUTOLEI_SETTINGS=${AUTOLEI_SETTINGS}" \
+      --env "PREPEND_PATH=${XDS_BIN_DIR}" \
+      "${SIF_IMAGE}" "$@"
+  else
+    "$@"
+  fi
+}
+
+echo "=================================================================="
+echo "AutoLEI Gadi Stage 0: Image Conversion"
+echo "  Job ID      : ${PBS_JOBID}"
+echo "  Project Dir : ${PROJECT_DIR}"
+echo "  Format      : ${CONVERT_FORMAT}"
+echo "  CPUs        : ${PBS_NCPUS}"
+echo "  iointensive : ${CONVERT_USE_IOINTENSIVE}"
+echo "=================================================================="
+
+PF_FLAG=()
+if [[ "${PATH_FILTER}" == "true" ]]; then
+  PF_FLAG+=(--path-filter)
+fi
+
+run_cmd autolei-process --json convert "${PROJECT_DIR}" "${CONVERT_FORMAT}" ${PF_FLAG[@]+"${PF_FLAG[@]}"} \
+  > "${PROJECT_DIR}/convert_${CONVERT_FORMAT}_result.json"
+
+if [[ "${CONVERT_GENERATE_XDS}" == "true" ]]; then
+  if [[ ! -f "${SETTINGS_TXT}" ]]; then
+    echo "ERROR: CONVERT_GENERATE_XDS=true but SETTINGS_TXT not found: ${SETTINGS_TXT}" >&2
+    exit 1
+  fi
+  echo "Generating XDS.INP files from ${SETTINGS_TXT} ..."
+  run_cmd autolei-process --json xds-generate "${PROJECT_DIR}" \
+    --settings "${SETTINGS_TXT}" ${PF_FLAG[@]+"${PF_FLAG[@]}"} \
+    > "${PROJECT_DIR}/xds_generate_result.json"
+fi
+
+# Refresh tasks.txt automatically so chained Stage 1 sees all newly created XDS.INP files
+bash "${SCRIPT_DIR}/01_prepare_tasks.sh"
+
+echo "Stage 0 conversion completed successfully."

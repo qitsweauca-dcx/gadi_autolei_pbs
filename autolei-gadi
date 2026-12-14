@@ -1,0 +1,57 @@
+#!/bin/bash
+# ==============================================================================
+# Launcher for AutoLEI NCI Gadi PBS Pro CLI (gadi_pbs_cli.py)
+# Compatible with Rocky Linux 8 / 9 / 10 and NCI Gadi login nodes
+# ==============================================================================
+set -euo pipefail
+
+SCRIPT_PATH="${BASH_SOURCE[0]}"
+if command -v readlink >/dev/null 2>&1; then
+  RESOLVED="$(readlink -f "${SCRIPT_PATH}" 2>/dev/null || true)"
+  if [[ -n "${RESOLVED}" ]]; then
+    SCRIPT_PATH="${RESOLVED}"
+  fi
+fi
+SCRIPT_DIR="$(cd "$(dirname "${SCRIPT_PATH}")" && pwd)"
+
+find_python39_plus() {
+  local cand
+  for cand in python3 python3.15 python3.14 python3.13 python3.12 python3.11 python3.10 python3.9; do
+    if command -v "${cand}" >/dev/null 2>&1; then
+      if "${cand}" -c "import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)" >/dev/null 2>&1; then
+        echo "${cand}"
+        return 0
+      fi
+    fi
+  done
+  return 1
+}
+
+PY_BIN=""
+if ! PY_BIN="$(find_python39_plus)"; then
+  # On Rocky Linux 8/9/10 & NCI Gadi, temporarily disable nounset around environment-modules init
+  set +u
+  if ! command -v module >/dev/null 2>&1; then
+    for mod_init in /etc/profile.d/modules.sh /etc/profile.d/z00_lmod.sh /usr/share/Modules/init/bash /opt/Modules/init/bash; do
+      if [[ -f "${mod_init}" ]]; then
+        # shellcheck disable=SC1090
+        source "${mod_init}" || true
+        break
+      fi
+    done
+  fi
+  if command -v module >/dev/null 2>&1; then
+    module load python3 >/dev/null 2>&1 || module load python3/3.12.1 >/dev/null 2>&1 || true
+  fi
+  set -u
+  PY_BIN="$(find_python39_plus || true)"
+fi
+
+if [[ -z "${PY_BIN}" ]]; then
+  echo "ERROR: Python 3.9+ is required (Rocky Linux 9 ships 3.9; Rocky Linux 10 ships 3.12)." >&2
+  echo "On NCI Gadi:      module load python3/3.12.1" >&2
+  echo "On Rocky Linux 8: sudo dnf install python3.12 (or python39 / python3.11)" >&2
+  exit 1
+fi
+
+exec "${PY_BIN}" "${SCRIPT_DIR}/gadi_pbs_cli.py" "$@"

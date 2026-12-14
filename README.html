@@ -1,0 +1,3706 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AutoLEI on NCI Gadi — Deployment &amp; Parallel Computing Guide</title>
+<style>
+  :root {
+    --bg: #f8fafc;
+    --surface: #ffffff;
+    --surface-2: #f1f5f9;
+    --border: #e2e8f0;
+    --text: #0f172a;
+    --text-muted: #475569;
+    --text-light: #64748b;
+    --accent: #2563eb;
+    --accent-btn: #2563eb;
+    --accent-soft: #eff6ff;
+    --accent-border: #bfdbfe;
+    --inline-code-bg: rgba(15, 23, 42, 0.065);
+    --inline-code-text: #0f172a;
+    --good: #16a34a;
+    --good-bg: #f0fdf4;
+    --good-border: #bbf7d0;
+    --warn: #d97706;
+    --warn-bg: #fffbeb;
+    --warn-border: #fde68a;
+    --danger: #dc2626;
+    --danger-bg: #fef2f2;
+    --danger-border: #fecaca;
+    --code-bg: #0f172a;
+    --code-text: #e2e8f0;
+    --mono: ui-monospace, SFMono-Regular, "JetBrains Mono", Consolas, monospace;
+    --svg-login-bg: #eff6ff; --svg-login-bd: #3b82f6; --svg-login-fg: #1e3a8a;
+    --svg-s0-bg: #f5f3ff; --svg-s0-bd: #7c3aed; --svg-s0-fg: #4c1d95;
+    --svg-s1-bg: #f0fdf4; --svg-s1-bd: #16a34a; --svg-s1-fg: #14532d;
+    --svg-s1-card-bg: #ffffff; --svg-s1-card-bd: #86efac; --svg-s1-card-fg: #0f172a;
+    --svg-s2-bg: #fffbeb; --svg-s2-bd: #d97706; --svg-s2-fg: #78350f;
+    --svg-sub-fg: #334155;
+    --svg-dep-bg: #eff6ff; --svg-dep-bd: #bfdbfe; --svg-dep-fg: #1d4ed8;
+    --shadow: 0 1px 3px rgba(15,23,42,0.06), 0 1px 2px rgba(15,23,42,0.04);
+    --shadow-md: 0 4px 12px rgba(15,23,42,0.08);
+    --radius: 12px;
+  }
+
+  [data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0b1120;
+    --surface: #111827;
+    --surface-2: #1e293b;
+    --border: #263348;
+    --text: #f1f5f9;
+    --text-muted: #cbd5e1;
+    --text-light: #94a3b8;
+    --accent: #60a5fa;
+    --accent-btn: #2563eb;
+    --accent-soft: #172554;
+    --accent-border: #1e40af;
+    --inline-code-bg: rgba(241, 245, 249, 0.11);
+    --inline-code-text: #f1f5f9;
+    --good: #4ade80;
+    --good-bg: #052e16;
+    --good-border: #14532d;
+    --warn: #fbbf24;
+    --warn-bg: #271b06;
+    --warn-border: #78350f;
+    --danger: #f87171;
+    --danger-bg: #2a1215;
+    --danger-border: #7f1d1d;
+    --code-bg: #020617;
+    --code-text: #e2e8f0;
+    --svg-login-bg: #172554; --svg-login-bd: #3b82f6; --svg-login-fg: #bfdbfe;
+    --svg-s0-bg: #2e1065; --svg-s0-bd: #a78bfa; --svg-s0-fg: #ddd6fe;
+    --svg-s1-bg: #052e16; --svg-s1-bd: #22c55e; --svg-s1-fg: #bbf7d0;
+    --svg-s1-card-bg: #0f172a; --svg-s1-card-bd: #15803d; --svg-s1-card-fg: #f1f5f9;
+    --svg-s2-bg: #271b06; --svg-s2-bd: #f59e0b; --svg-s2-fg: #fde68a;
+    --svg-sub-fg: #cbd5e1;
+    --svg-dep-bg: #172554; --svg-dep-bd: #1d4ed8; --svg-dep-fg: #93c5fd;
+    --shadow: 0 1px 3px rgba(0,0,0,0.4);
+    --shadow-md: 0 4px 14px rgba(0,0,0,0.5);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 15px;
+    line-height: 1.7;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    display: flex;
+    min-height: 100vh;
+  }
+
+  /* Sidebar */
+  .sidebar {
+    width: 268px;
+    flex-shrink: 0;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+    padding: 24px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .brand {
+    display: flex; align-items: center; gap: 10px;
+    padding-bottom: 14px; border-bottom: 1px solid var(--border);
+  }
+  .brand-icon {
+    width: 40px; height: 40px; border-radius: 10px;
+    background: linear-gradient(135deg, #0284c7, #2563eb);
+    color: #fff; font-weight: 800; font-size: 12.5px; letter-spacing: -0.02em;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .brand-title { font-weight: 800; font-size: 14.5px; line-height: 1.2; }
+  .brand-sub { font-size: 11px; color: var(--text-light); }
+
+  .nav-list { list-style: none; display: flex; flex-direction: column; gap: 4px; }
+  .nav-list a {
+    display: block; padding: 8px 12px; border-radius: 8px;
+    color: var(--text-muted); text-decoration: none;
+    font-size: 13.5px; font-weight: 500;
+    transition: background 0.15s, color 0.15s;
+  }
+  .nav-list a:hover { background: var(--surface-2); color: var(--text); }
+
+  .sidebar-footer {
+    margin-top: auto; padding-top: 14px; border-top: 1px solid var(--border);
+    display: flex; flex-direction: column; gap: 8px;
+    font-size: 12px; color: var(--text-light);
+  }
+  .theme-btn {
+    padding: 8px 12px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--surface-2);
+    color: var(--text); cursor: pointer; font-size: 12.5px; font-weight: 600;
+  }
+  .theme-btn:hover { opacity: 0.85; }
+
+  /* Main */
+  .main {
+    flex: 1; min-width: 0;
+    padding: 32px 44px 72px;
+    max-width: 1180px; margin: 0 auto;
+  }
+
+  /* Hero */
+  .hero {
+    background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 65%, #0c4a6e 100%);
+    color: #f8fafc;
+    border-radius: 16px;
+    padding: 30px 36px;
+    margin-bottom: 30px;
+    box-shadow: var(--shadow-md);
+  }
+  .hero-pill {
+    display: inline-block; padding: 3px 11px; border-radius: 999px;
+    background: rgba(56,189,248,0.2); color: #7dd3fc;
+    font-size: 12px; font-weight: 700; margin-bottom: 10px;
+  }
+  .hero h1 { font-size: 27px; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 10px; line-height: 1.25; }
+  .hero p { color: #cbd5e1; font-size: 15px; margin-bottom: 14px; }
+  .hero code {
+    background: rgba(255,255,255,0.14);
+    color: #f8fafc;
+    border: 1px solid rgba(255,255,255,0.16);
+  }
+  .hero-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+  .hero-tag {
+    font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 6px;
+    background: rgba(255,255,255,0.1); color: #e2e8f0;
+  }
+
+  section { margin-bottom: 40px; scroll-margin-top: 24px; }
+  h2 {
+    font-size: 21px; font-weight: 800; letter-spacing: -0.015em; margin-bottom: 16px;
+    padding-bottom: 10px; border-bottom: 2px solid var(--border);
+    display: flex; align-items: center; gap: 10px;
+  }
+  h3 { font-size: 16.5px; font-weight: 700; margin: 16px 0 8px; color: var(--text); }
+  p { margin-bottom: 11px; color: var(--text-muted); font-size: 15px; }
+  ul, ol { padding-left: 22px; margin-bottom: 12px; color: var(--text-muted); font-size: 14.5px; }
+  li { margin-bottom: 6px; }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px 22px;
+    box-shadow: var(--shadow);
+    margin-bottom: 16px;
+  }
+
+  /* Callouts */
+  .callout {
+    border-radius: 10px;
+    padding: 13px 16px;
+    margin: 14px 0;
+    font-size: 13.6px;
+    border: 1px solid var(--border);
+  }
+  .callout-info { background: var(--accent-soft); border-color: var(--accent-border); color: var(--text); }
+  .callout-warn { background: var(--warn-bg); border-color: var(--warn-border); color: var(--text); }
+  .callout-good { background: var(--good-bg); border-color: var(--good-border); color: var(--text); }
+  .callout strong { display: inline-block; margin-right: 4px; }
+
+  /* Stepper */
+  .step-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    border-radius: var(--radius);
+    padding: 18px 22px;
+    margin-bottom: 16px;
+    box-shadow: var(--shadow);
+  }
+  .step-header {
+    display: flex; align-items: center; gap: 10px; margin-bottom: 10px;
+  }
+  .step-num {
+    background: var(--accent-btn); color: #fff;
+    font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px;
+  }
+  .step-title { font-size: 16px; font-weight: 700; color: var(--text); }
+
+  /* Code blocks with copy button */
+  .code-wrap {
+    position: relative;
+    margin: 10px 0 14px;
+  }
+  pre {
+    background: var(--code-bg);
+    color: var(--code-text);
+    padding: 15px 18px;
+    padding-right: 78px;
+    border-radius: 10px;
+    overflow-x: auto;
+    font-family: "Cascadia Code", "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 13px;
+    line-height: 1.6;
+  }
+  #examples pre { max-height: 620px; overflow-y: auto; }
+  .copy-btn {
+    position: absolute; top: 9px; right: 9px;
+    padding: 4px 10px; border-radius: 6px;
+    border: 1px solid rgba(255,255,255,0.18);
+    background: rgba(255,255,255,0.08);
+    color: #e2e8f0; font-size: 11.5px; font-weight: 600;
+    cursor: pointer; transition: background 0.15s;
+  }
+  .copy-btn:hover { background: rgba(255,255,255,0.18); }
+  .copy-btn.copied { background: #16a34a; border-color: #16a34a; color: #fff; }
+  code {
+    font-family: "Cascadia Code", "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 0.88em;
+    background: var(--inline-code-bg);
+    color: var(--inline-code-text);
+    padding: 2px 6px;
+    border-radius: 5px;
+  }
+  pre code { background: none; color: inherit; padding: 0; font-size: inherit; }
+
+  /* Tabs */
+  .tabs { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+  .tab-btn {
+    padding: 7px 14px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--surface-2);
+    color: var(--text-muted); font-size: 13px; font-weight: 600; cursor: pointer;
+    transition: all 0.15s;
+  }
+  .tab-btn:hover { border-color: var(--accent); color: var(--text); }
+  .tab-btn.active { background: var(--accent-btn); color: #fff; border-color: var(--accent-btn); }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  /* Tables */
+  table {
+    width: 100%; border-collapse: collapse; font-size: 13.5px;
+    background: var(--surface); border-radius: var(--radius); overflow: hidden;
+    border: 1px solid var(--border); box-shadow: var(--shadow); margin-bottom: 16px;
+  }
+  th, td { padding: 11px 14px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { background: var(--surface-2); font-weight: 700; font-size: 12.5px; color: var(--text); }
+  tr:last-child td { border-bottom: none; }
+
+  /* Calculator */
+  .calc-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+    gap: 14px; margin-bottom: 16px;
+  }
+  .field label { display: block; font-size: 12.5px; font-weight: 700; color: var(--text-muted); margin-bottom: 5px; }
+  .field select, .field input {
+    width: 100%; padding: 8px 10px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--bg); color: var(--text);
+    font-size: 13.5px;
+  }
+  .calc-out {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 12px; margin-bottom: 14px;
+  }
+  .metric-box {
+    background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: 10px; padding: 12px 14px;
+  }
+  .metric-label { font-size: 11.5px; color: var(--text-light); font-weight: 600; }
+  .metric-val { font-size: 20px; font-weight: 800; color: var(--text); margin-top: 2px; }
+  .calc-status { font-size: 13px; font-weight: 600; padding: 8px 12px; border-radius: 8px; margin-bottom: 10px; }
+  .calc-ok { background: var(--good-bg); color: var(--good); border: 1px solid var(--good-border); }
+  .calc-err { background: var(--danger-bg); color: var(--danger); border: 1px solid var(--danger-border); }
+
+  /* Collapsible Accordions */
+  .acc-toolbar {
+    display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 10px;
+  }
+  .acc-ctrl {
+    padding: 4px 10px; border-radius: 6px;
+    border: 1px solid var(--border); background: var(--surface-2);
+    color: var(--text-muted); font-size: 12px; font-weight: 600; cursor: pointer;
+    transition: all 0.15s;
+  }
+  .acc-ctrl:hover { border-color: var(--accent); color: var(--text); }
+  details.cli-acc {
+    border: 1px solid var(--border); border-radius: 10px;
+    background: var(--surface-2); margin-bottom: 10px; overflow: hidden;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  details.cli-acc:last-child { margin-bottom: 0; }
+  details.cli-acc[open] { background: var(--surface); border-color: var(--accent); }
+  details.cli-acc > summary {
+    list-style: none; cursor: pointer; padding: 11px 15px;
+    font-size: 13.5px; font-weight: 700; color: var(--text);
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    user-select: none;
+  }
+  details.cli-acc > summary::-webkit-details-marker { display: none; }
+  details.cli-acc > summary::after {
+    content: "+"; font-family: var(--mono); font-size: 15px; font-weight: 700;
+    color: var(--accent); width: 20px; text-align: center; flex-shrink: 0;
+  }
+  details.cli-acc[open] > summary::after { content: "-"; }
+  details.cli-acc[open] > summary { border-bottom: 1px solid var(--border); }
+  .acc-summary-meta {
+    font-size: 11.5px; font-weight: 600; color: var(--text-light); margin-left: auto;
+  }
+  .acc-body { padding: 14px 15px 12px; }
+  .acc-body p:last-child, .acc-body table:last-child, .acc-body .code-wrap:last-child { margin-bottom: 0; }
+  .cli-badge {
+    display: inline-block; padding: 2px 7px; border-radius: 999px;
+    font-size: 11px; font-weight: 700; font-family: var(--mono);
+    background: var(--accent-soft); color: var(--accent); margin-right: 6px;
+  }
+  .ascii-graph { line-height: 1.38; font-size: 12px; }
+
+  @media (max-width: 920px) {
+    body { flex-direction: column; }
+    .sidebar { width: 100%; height: auto; position: static; border-right: none; border-bottom: 1px solid var(--border); }
+    .main { padding: 20px 18px 48px; }
+  }
+</style>
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="brand">
+    <div class="brand-icon">Gadi</div>
+    <div>
+      <div class="brand-title">AutoLEI on NCI Gadi</div>
+      <div class="brand-sub">PBS Pro &middot; Hybrid MPI + OpenMP</div>
+    </div>
+  </div>
+  <ul class="nav-list">
+    <li><a href="#arch">1. Parallel Architecture</a></li>
+    <li><a href="#files">2. Kit File Overview</a></li>
+    <li><a href="#setup">3. One-Time Setup</a></li>
+    <li><a href="#workflow">4. Per-Experiment Steps</a></li>
+    <li><a href="#calc">5. Resource Calculator</a></li>
+    <li><a href="#stage2">6. Stage 2 Merge &amp; SHELX</a></li>
+    <li><a href="#troubleshoot">7. Monitoring &amp; Troubleshooting</a></li>
+    <li><a href="#cli">8. CLI Reference (autolei-gadi)</a></li>
+    <li><a href="#examples">9. Complete Script Examples</a></li>
+  </ul>
+  <div class="sidebar-footer">
+    <div>Target HPC: <strong>NCI Australia Gadi</strong></div>
+    <div>Applies to: AutoLEI 1.1+ / PBS Pro</div>
+    <button class="theme-btn" id="themeToggle" type="button">Toggle Dark / Light Theme</button>
+  </div>
+</aside>
+
+<main class="main">
+
+  <div class="hero">
+    <span class="hero-pill">NCI Australia &middot; Gadi Supercomputer Full-Workflow Guide</span>
+    <h1>AutoLEI on NCI Gadi — End-to-End Parallel Computing Guide</h1>
+    <p>
+      Complete headless batch pipeline tailored for Gadi (PBS Pro, Lustre <code>/scratch</code> &amp; <code>/g/data</code>, local NVMe <code>$PBS_JOBFS</code>), covering <strong>Raw Convert → XDS → Phase Analysis → CellCorr → XDSRefine &amp; Geometry → Auto-Picker → Merge → Cluster → SHELX/SHELXT</strong> with <strong>OpenMPI (<code>nci-parallel</code>) + OpenMP (<code>xds_par</code>)</strong>.
+    </p>
+    <div class="hero-tags">
+      <span class="hero-tag">PBS Pro (3-Stage Chain)</span>
+      <span class="hero-tag">nci-parallel (NUMA-Pinned OpenMPI)</span>
+      <span class="hero-tag">OpenMP xds_par</span>
+      <span class="hero-tag">normal / normalsr + -l iointensive=N</span>
+      <span class="hero-tag">CellCorr + XDSRefine + Auto-Picker</span>
+      <span class="hero-tag">100% CPU (No GPU Needed)</span>
+    </div>
+  </div>
+
+  <!-- 1. ARCHITECTURE -->
+  <section id="arch">
+    <h2>1. Parallel Computing Architecture</h2>
+    <div class="card">
+      <p>
+        AutoLEI and the underlying <code>xds_par</code> / <code>xscale_par</code> binaries are <strong>single-node shared-memory (OpenMP)</strong> programs rather than distributed MPI applications. Launching <code>mpirun autolei-process xds-run</code> directly on the same project folder causes ranks to collide on <code>workspace.py</code>'s exclusive lock (<code>WorkspaceBusy</code>) and overwrite each other's outputs.
+      </p>
+      <p>
+        This kit uses NCI Gadi's recommended three-stage hybrid pattern: optional Stage 0 raw image conversion &amp; input generation, followed by Stage 1 where <code>nci-parallel</code> dynamically dispatches independent crystal datasets across multiple nodes via NUMA-pinned OpenMPI (with dedicated OpenMP threads and isolated <code>$PBS_JOBFS</code> / <code>/iointensive</code> config), and finally a dependency-chained single-node Stage 2 aggregation, phase-analysis, merge, cluster, and SHELX/SHELXT job.
+      </p>
+
+      <svg viewBox="0 0 920 356" width="100%" style="max-width:920px; display:block; margin:16px auto 4px;" role="img" aria-label="Gadi AutoLEI 3-Stage Pipeline Architecture">
+        <defs>
+          <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb"/>
+          </marker>
+        </defs>
+        <!-- Login Node -->
+        <rect x="20" y="10" width="880" height="50" rx="10" fill="var(--svg-login-bg)" stroke="var(--svg-login-bd)" stroke-width="1.5"/>
+        <text x="40" y="32" font-size="13.5" font-weight="700" fill="var(--svg-login-fg)">Gadi Login Node — autolei-gadi CLI / submit_pipeline.sh / 01_prepare_tasks.sh / 02b_apply_cell_corr.sh</text>
+        <text x="40" y="50" font-size="11.5" fill="var(--svg-sub-fg)">Validates Gadi limits ──► Optional CellCorr ──► Writes tasks.txt ──► Chains Stage 0 / Stage 1 / Stage 2 via qsub</text>
+
+        <line x1="460" y1="60" x2="460" y2="82" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+
+        <!-- Stage 0 -->
+        <rect x="20" y="86" width="880" height="50" rx="10" fill="var(--svg-s0-bg)" stroke="var(--svg-s0-bd)" stroke-width="1.5"/>
+        <text x="40" y="108" font-size="13.5" font-weight="700" fill="var(--svg-s0-fg)">Stage 0 (Optional): 00_gadi_convert.pbs (24 cores + optional -l iointensive=1)</text>
+        <text x="40" y="126" font-size="11.5" fill="var(--svg-sub-fg)">autolei-process convert (mrc/emd/nxs → SMV) ──► xds-generate ──► refreshes tasks.txt</text>
+
+        <line x1="460" y1="136" x2="460" y2="162" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+        <rect x="474" y="139" width="210" height="20" rx="4" fill="var(--svg-dep-bg)" stroke="var(--svg-dep-bd)"/>
+        <text x="579" y="153" text-anchor="middle" font-size="11" font-weight="700" fill="var(--svg-dep-fg)">-W depend=afterok:&lt;JOB0&gt;</text>
+
+        <!-- Stage 1 -->
+        <rect x="20" y="166" width="880" height="88" rx="10" fill="var(--svg-s1-bg)" stroke="var(--svg-s1-bd)" stroke-width="1.5"/>
+        <text x="40" y="188" font-size="13.5" font-weight="700" fill="var(--svg-s1-fg)">Stage 1: 02_gadi_xds_parallel.pbs (Multi-node, e.g. 2 nodes = 96c / 380GB, mpirun + nci-parallel)</text>
+        <rect x="40" y="198" width="195" height="44" rx="7" fill="var(--svg-s1-card-bg)" stroke="var(--svg-s1-card-bd)"/>
+        <text x="137" y="217" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--svg-s1-card-fg)">Worker 0 (12 OpenMP)</text>
+        <text x="137" y="233" text-anchor="middle" font-size="10.5" fill="var(--svg-sub-fg)">dataset_01 · $PBS_JOBFS</text>
+
+        <rect x="255" y="198" width="195" height="44" rx="7" fill="var(--svg-s1-card-bg)" stroke="var(--svg-s1-card-bd)"/>
+        <text x="352" y="217" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--svg-s1-card-fg)">Worker 1 (12 OpenMP)</text>
+        <text x="352" y="233" text-anchor="middle" font-size="10.5" fill="var(--svg-sub-fg)">dataset_02 · $PBS_JOBFS</text>
+
+        <rect x="470" y="198" width="195" height="44" rx="7" fill="var(--svg-s1-card-bg)" stroke="var(--svg-s1-card-bd)"/>
+        <text x="567" y="217" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--svg-s1-card-fg)">Worker 2..N-1</text>
+        <text x="567" y="233" text-anchor="middle" font-size="10.5" fill="var(--svg-sub-fg)">xds | geometry | refine</text>
+
+        <rect x="685" y="198" width="195" height="44" rx="7" fill="var(--svg-s1-card-bg)" stroke="var(--svg-s1-card-bd)"/>
+        <text x="782" y="217" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--svg-s1-card-fg)">Lock-Free Isolation</text>
+        <text x="782" y="233" text-anchor="middle" font-size="10.5" fill="var(--svg-sub-fg)">--no-excel + per-rank config</text>
+
+        <line x1="460" y1="254" x2="460" y2="282" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+        <rect x="474" y="258" width="210" height="20" rx="4" fill="var(--svg-dep-bg)" stroke="var(--svg-dep-bd)"/>
+        <text x="579" y="272" text-anchor="middle" font-size="11" font-weight="700" fill="var(--svg-dep-fg)">-W depend=afterok:&lt;JOB1&gt;</text>
+
+        <!-- Stage 2 -->
+        <rect x="20" y="286" width="880" height="58" rx="10" fill="var(--svg-s2-bg)" stroke="var(--svg-s2-bd)" stroke-width="1.5"/>
+        <text x="40" y="308" font-size="13.5" font-weight="700" fill="var(--svg-s2-fg)">Stage 2: 03_gadi_post_merge.pbs (Single node, 8 cores — SU-efficient)</text>
+        <text x="40" y="328" font-size="11.5" fill="var(--svg-sub-fg)">1. refresh_results() ──► 2. phase-analyse ──► 3. AUTO_FILTER_PICKER ──► 4. merge ──► 5. cluster ──► 6. shelx / shelxt</text>
+      </svg>
+    </div>
+  </section>
+
+  <!-- 2. FILES -->
+  <section id="files">
+    <h2>2. Kit File Overview</h2>
+    <table>
+      <thead>
+        <tr><th style="width:26%;">File</th><th style="width:16%;">Runs On</th><th>Purpose</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>autolei-gadi</code> + <code>gadi_pbs_cli.py</code></td><td>Login Node (SSH)</td><td><strong>Rocky Linux 8/9/10 CLI Submitter:</strong> Zero-dependency Python 3.9+ (up to latest 3.x) CLI with ASCII pipeline, NUMA topology, wave-schedule &amp; queue graphs, interactive <code>wizard</code>, <code>submit</code> (<code>qsub</code>), <code>validate</code>, <code>graph</code>, <code>render</code>, <code>status</code>, <code>inspect</code>, <code>cancel</code>, <code>su</code>, <code>logs</code>, and <code>preset</code> (see <a href="#cli">Section 8</a>).</td></tr>
+        <tr><td><code>autolei_gadi_allinone.pbs</code></td><td>Compute Node</td><td><strong>Standalone All-in-One PBS Script:</strong> Copy a single self-contained file, edit <code>#PBS</code> + <code>USER CONFIGURATION</code>, and submit directly with <code>qsub autolei_gadi_allinone.pbs</code> (no external files required).</td></tr>
+        <tr><td><code>config.env</code></td><td>Login / Compute</td><td><strong>Modular kit configuration file</strong> (project, queues, nodes, cores, CellCorr, XDSRefine, Auto-Picker, merge/SHELX toggles).</td></tr>
+        <tr><td><code>00_gadi_convert.pbs</code></td><td>Compute</td><td><strong>Stage 0 (Optional):</strong> Converts raw <code>.mrc</code>/<code>.emd</code>/<code>.nxs</code> stacks to SMV <code>.img</code> (with optional <code>-l iointensive=1</code>), runs <code>xds-generate</code>, and refreshes <code>tasks.txt</code>.</td></tr>
+        <tr><td><code>01_prepare_tasks.sh</code></td><td>Login / Stage 0</td><td>Discovers all <code>XDS.INP</code> datasets and writes <code>tasks.txt</code>; pass <code>--generate</code> to create inputs from <code>Input_parameters.txt</code> first.</td></tr>
+        <tr><td><code>02b_apply_cell_corr.sh</code></td><td>Login Node</td><td><strong>CellCorr helper:</strong> Writes <code>Cell_information.txt</code> and applies <code>SPACE_GROUP_NUMBER</code> &amp; <code>UNIT_CELL_CONSTANTS</code> to all <code>XDS.INP</code> files.</td></tr>
+        <tr><td><code>run_one_dataset.sh</code></td><td>Compute Node</td><td>Single-dataset worker invoked by <code>nci-parallel</code>; supports <code>PARALLEL_MODE="xds" | "geometry" | "refine"</code> and NVMe staging.</td></tr>
+        <tr><td><code>02_gadi_xds_parallel.pbs</code></td><td>Compute Node</td><td><strong>Stage 1:</strong> Multi-node <code>mpirun + nci-parallel</code> dynamic execution across all datasets.</td></tr>
+        <tr><td><code>03_gadi_post_merge.pbs</code></td><td>Compute Node</td><td><strong>Stage 2:</strong> Single-node 8 cores to rebuild <code>xdsrunner*.xlsx</code>, run <code>phase-analyse</code>, optional auto-picker filtering, <code>cluster</code>, <code>merge</code>, <code>shelx</code> &amp; <code>shelxt</code>.</td></tr>
+        <tr><td><code>submit_pipeline.sh</code></td><td>Login Node</td><td>One-command launcher supporting <code>--with-convert</code>, <code>--apply-cell</code>, and <code>--stage2-only</code>.</td></tr>
+        <tr><td><code>autolei_gadi.def</code></td><td>Container Build</td><td>Optional Singularity/Apptainer definition file with headless PyQt system libraries pre-installed.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- 3. ONE-TIME SETUP -->
+  <section id="setup">
+    <h2>3. One-Time Environment Setup on Gadi</h2>
+    <div class="callout callout-warn">
+      <strong>Important Gadi Guidelines:</strong> Compute nodes have <strong>no internet access</strong>, and <code>$HOME</code> has a small quota with slower I/O. Install software under <code>/g/data/&lt;YOUR_PROJ&gt;/apps/</code> and store active experimental data under <code>/scratch/&lt;YOUR_PROJ&gt;/$USER/</code>.
+    </div>
+
+    <div class="step-card">
+      <div class="step-header"><span class="step-num">Step 3.1</span><span class="step-title">Upload Kit to Gadi &amp; Normalize Line Endings</span></div>
+      <p>From your local machine, copy the entire <code>gadi_autolei_pbs</code> directory:</p>
+      <div class="code-wrap"><button class="copy-btn" type="button">Copy</button><pre><code>scp -r gadi_autolei_pbs &lt;YOUR_USER&gt;@gadi.nci.org.au:/g/data/&lt;YOUR_PROJ&gt;/apps/</code></pre></div>
+      <p>On a Gadi login node, strip any Windows CRLF endings and make the scripts executable:</p>
+      <div class="code-wrap"><button class="copy-btn" type="button">Copy</button><pre><code>ssh &lt;YOUR_USER&gt;@gadi.nci.org.au
+cd /g/data/&lt;YOUR_PROJ&gt;/apps/gadi_autolei_pbs
+
+sed -i 's/\r$//' config.env *.sh *.pbs *.py autolei-gadi
+chmod +x 01_prepare_tasks.sh 02b_apply_cell_corr.sh run_one_dataset.sh submit_pipeline.sh autolei-gadi gadi_pbs_cli.py</code></pre></div>
+    </div>
+
+    <div class="step-card">
+      <div class="step-header"><span class="step-num">Step 3.2</span><span class="step-title">Install XDS (and Optional SHELXT) under <code>/g/data</code></span></div>
+      <div class="code-wrap"><button class="copy-btn" type="button">Copy</button><pre><code>mkdir -p /g/data/&lt;YOUR_PROJ&gt;/apps/xds
+cd /g/data/&lt;YOUR_PROJ&gt;/apps/xds
+
+curl -L -O https://xds.mr.mpg.de/XDS-gfortran_Linux_x86_64.tar.gz
+tar -xzf XDS-gfortran_Linux_x86_64.tar.gz --strip-components=1
+chmod +x xds_par xscale_par xdsconv
+
+# Verify binary execution
+./xds_par -h | head -n 5</code></pre></div>
+      <p style="margin-bottom:0;">For structure solution (<code>shelx</code>), also copy your licensed <code>shelxt</code> (and optional <code>xprep</code>) binary into <code>/g/data/&lt;YOUR_PROJ&gt;/apps/xds</code>.</p>
+    </div>
+
+    <div class="step-card">
+      <div class="step-header"><span class="step-num">Step 3.3</span><span class="step-title">Install AutoLEI (Choose Option A or Option B)</span></div>
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="tab-venv" type="button">Option A: Native Python venv (Fastest)</button>
+        <button class="tab-btn" data-tab="tab-sif" type="button">Option B: Singularity / Apptainer Container</button>
+      </div>
+
+      <div class="tab-panel active" id="tab-venv">
+        <div class="code-wrap"><button class="copy-btn" type="button">Copy</button><pre><code>module load python3/3.12.1
+
+mkdir -p /g/data/&lt;YOUR_PROJ&gt;/apps/venvs
+python3 -m venv /g/data/&lt;YOUR_PROJ&gt;/apps/venvs/autolei
+source /g/data/&lt;YOUR_PROJ&gt;/apps/venvs/autolei/bin/activate
+
+pip install --upgrade pip
+pip install autolei
+
+# Verify headless CLI and external tool discovery
+export PATH="/g/data/&lt;YOUR_PROJ&gt;/apps/xds:$PATH"
+export QT_QPA_PLATFORM=offscreen
+export MPLBACKEND=Agg
+autolei-process --help
+autolei-doctor</code></pre></div>
+      </div>
+
+      <div class="tab-panel" id="tab-sif">
+        <p>If compute nodes report missing <code>libEGL.so.1</code> or <code>libxcb</code> libraries, build the <code>.sif</code> image on a Linux host with root or <code>--fakeroot</code> privileges and upload it to Gadi:</p>
+        <div class="code-wrap"><button class="copy-btn" type="button">Copy</button><pre><code># 1. Build container image on a Linux build host
+apptainer build autolei_gadi.sif autolei_gadi.def
+
+# 2. Upload to Gadi /g/data
+scp autolei_gadi.sif &lt;YOUR_USER&gt;@gadi.nci.org.au:/g/data/&lt;YOUR_PROJ&gt;/apps/containers/
+
+# 3. Verify on Gadi (and set USE_SINGULARITY=true in config.env)
+module load singularity
+singularity exec --bind /scratch,/g/data \
+  --env PATH="/g/data/&lt;YOUR_PROJ&gt;/apps/xds:/usr/local/bin:/usr/bin:/bin" \
+  /g/data/&lt;YOUR_PROJ&gt;/apps/containers/autolei_gadi.sif \
+  autolei-doctor</code></pre></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. PER-EXPERIMENT WORKFLOW -->
+  <section id="workflow">
+    <h2>4. Per-Experiment Execution Walkthrough</h2>
+
+    <div class="step-card">
+      <div class="step-header"><span class="step-num">Step 4.1</span><span class="step-title">Stage Experimental Data on <code>/scratch</code> (Convert to SMV if Needed)</span></div>
+      <div class="code-wrap"><button class="copy-btn" type="button">Copy</button><pre><code>/scratch/&lt;YOUR_PROJ&gt;/&lt;USER&gt;/microed_project/
+├── Input_parameters.txt       # Required only if XDS.INP files are not yet generated
+├── crystal_01/
+│   ├── data_0001.img ...      # Or raw .mrc / .emd / .nxs frames
+│   └── xds/XDS.INP
+├── crystal_02/
+│   └── xds/XDS.INP
+└── ...</code></pre></div>
+      <p>If raw frames are not yet converted to SMV <code>.img</code>, submit Stage 0 conversion on compute nodes (supports <code>mrc</code>, <code>emd</code>, and <code>nxs</code> — avoid heavy conversion on Gadi login nodes):</p>
+      <div class="code-wrap"><button class="copy-btn" type="button">Copy</button><pre><code>./submit_pipeline.sh --with-convert   # Runs Stage 0 (00_gadi_convert.pbs) -&gt; Stage 1 -&gt; Stage 2</code></pre></div>
+    </div>
+
+    <div class="step-card">
+      <div class="step-header"><span class="step-num">Step 4.2</span><span class="step-title">Edit <code>config.env</code></span></div>
+      <p>Set your <code>PBS_PROJECT</code>, <code>PBS_QUEUE</code>, <code>NODES</code>, <code>NCORES_PER_TASK</code>, and <code>PROJECT_DIR</code> (use the interactive calculator in Section 5 below to generate optimal settings).</p>
+      <div class="callout callout-info" style="margin-bottom:0;">
+        <strong>First-Pass Tip:</strong> Keep <code>RUN_PHASE_ANALYSE=true</code> and leave <code>RUN_CLUSTER</code> / <code>RUN_MERGE</code> / <code>RUN_SHELX</code> set to <code>false</code> on the first run so you can inspect <code>xdsrunner.xlsx</code> and <code>phase_reports/</code> before merging.
+      </div>
+    </div>
+
+    <div class="step-card">
+      <div class="step-header"><span class="step-num">Step 4.3</span><span class="step-title">Generate <code>tasks.txt</code></span></div>
+      <div class="code-wrap"><button class="copy-btn" type="button">Copy</button><pre><code>cd /g/data/&lt;YOUR_PROJ&gt;/apps/gadi_autolei_pbs
+
+# Case A: XDS.INP files already exist in each dataset folder
+./01_prepare_tasks.sh
+
+# Case B: Generate XDS.INP files from Input_parameters.txt first
+./01_prepare_tasks.sh --generate</code></pre></div>
+    </div>
+
+    <div class="step-card">
+      <div class="step-header"><span class="step-num">Step 4.4</span><span class="step-title">Submit &amp; Monitor via Rocky Linux 8/9/10 CLI (or Direct PBS)</span></div>
+      <div class="code-wrap"><button class="copy-btn" type="button">Copy</button><pre><code># Option A (Interactive CLI Wizard with ASCII topology &amp; wave graphs — works over plain SSH):
+./autolei-gadi wizard
+
+# Or scriptable CLI commands:
+./autolei-gadi graph -P xy12 -q normal --nodes 2 --cores-per-task 12 --datasets 40
+./autolei-gadi submit -P xy12 -q normal --nodes 2 --cores-per-task 12 --dry-run
+./autolei-gadi status          # qstat table + ASCII queue state graph
+
+# Option B (Direct Single-File qsub): edit top of autolei_gadi_allinone.pbs, then:
+qsub autolei_gadi_allinone.pbs
+
+# Option C (Modular 3-Stage — saves SU on Stage 2):
+./submit_pipeline.sh --with-convert   # Stage 0 Convert -&gt; Stage 1 -&gt; Stage 2
+./submit_pipeline.sh                  # Stage 1 -&gt; Stage 2 (XDS.INP already ready)</code></pre></div>
+      <p style="margin-bottom:0;">
+        When finished, inspect <code>xdsrunner.xlsx</code>, <code>phase_reports/phase_analysis_summary.txt</code>, and each dataset's <code>autolei_run.json</code> under <code>${PROJECT_DIR}</code>.
+      </p>
+    </div>
+  </section>
+
+  <!-- 5. INTERACTIVE CALCULATOR -->
+  <section id="calc">
+    <h2>5. Interactive Gadi Resource Calculator &amp; <code>config.env</code> Generator</h2>
+    <div class="card">
+      <p>Adjust the parameters below to validate node-core alignment, estimate concurrent workers and waves, and copy the ready-to-use <code>config.env</code> snippet:</p>
+      <div class="calc-grid">
+        <div class="field">
+          <label for="cQueue">Gadi Compute Queue</label>
+          <select id="cQueue">
+            <option value="normal" selected>normal (48c · 190 GB max PBS mem · 4×12 NUMA · max 432 nodes · 2 SU/hr)</option>
+            <option value="express">express (48c · 190 GB max PBS mem · 4×12 NUMA · max 66 nodes · 6 SU/hr)</option>
+            <option value="normalsr">normalsr (104c · 500 GB max PBS mem · 8×13 NUMA · max 100 nodes · 2 SU/hr)</option>
+            <option value="expresssr">expresssr (104c · 500 GB max PBS mem · 8×13 NUMA · max 20 nodes · 6 SU/hr)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="cNodes">Nodes (NODES)</label>
+          <input type="number" id="cNodes" min="1" max="432" step="1" value="2">
+        </div>
+        <div class="field">
+          <label for="cThreads">Cores per Dataset (NCORES_PER_TASK)</label>
+          <select id="cThreads">
+            <option value="6">6</option>
+            <option value="8">8</option>
+            <option value="12" selected>12</option>
+            <option value="16">16</option>
+            <option value="24">24</option>
+            <option value="48">48</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="cDatasets">Estimated Total Datasets</label>
+          <input type="number" id="cDatasets" min="1" max="2000" value="40">
+        </div>
+        <div class="field">
+          <label for="cIO">I/O Intensive NVMe Tier (<code>-l iointensive=1</code>)</label>
+          <select id="cIO">
+            <option value="false" selected>Off — use per-node $PBS_JOBFS (≤ 400 GB/node)</option>
+            <option value="true">On — request -l iointensive=1 (mount /iointensive)</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="calcStatus" class="calc-status calc-ok"></div>
+
+      <div class="calc-out">
+        <div class="metric-box"><div class="metric-label">Total Requested CPUs</div><div class="metric-val" id="mCpus">96</div></div>
+        <div class="metric-box"><div class="metric-label">Total Requested RAM</div><div class="metric-val" id="mMem">380 GB</div></div>
+        <div class="metric-box"><div class="metric-label">Concurrent Datasets</div><div class="metric-val" id="mWorkers">8</div></div>
+        <div class="metric-box"><div class="metric-label">Estimated Waves</div><div class="metric-val" id="mWaves">5 waves</div></div>
+      </div>
+
+      <div class="code-wrap"><button class="copy-btn" type="button">Copy</button><pre><code id="calcSnippet"></code></pre></div>
+
+      <div class="callout callout-good" style="margin-bottom:0;">
+        <strong>Official NCI Gadi PBS Rules (<code>opus.nci.org.au</code>):</strong>
+        (1) Max requestable <code>PBS_MEM</code> per node is <strong>190 GB</strong> on <code>normal</code>/<code>express</code> (192 GB physical) and <strong>500 GB</strong> on <code>normalsr</code>/<code>expresssr</code> (512 GiB physical); requesting 192 GB or 512 GB per node is rejected.
+        (2) Multi-node <code>-l jobfs=</code> is divided equally across all nodes (capped at <strong>400 GB/node</strong>) — both <code>submit_pipeline.sh</code> and <code>autolei-gadi</code> automatically multiply per-node <code>jobfs</code> by <code>NODES</code>.
+        (3) <code>iointensive</code> is a <strong>PBS resource (<code>-l iointensive=N</code>, mounted at <code>/iointensive</code>)</strong>, not a queue.
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0;">Node Scaling Limits &amp; Processes per Node</h3>
+      <p>
+        The PBS scripts and <code>autolei-gadi</code> CLI enforce NCI Gadi's official queue limits: <strong>432 nodes / 20,736 cores</strong> on <code>normal</code> (2 SU/hr), <strong>66 nodes / 3,168 cores</strong> on <code>express</code> (6 SU/hr), <strong>100 nodes / 10,400 cores</strong> on <code>normalsr</code> (2 SU/hr), and <strong>20 nodes / 2,080 cores</strong> on <code>expresssr</code> (6 SU/hr), plus official walltime-by-core-count tiers. Sub-node tests (<code>12</code> or <code>24</code> cores) are supported in <code>allinone</code> mode (single-worker <code>NTASKS=1</code> jobs automatically run a direct loop without <code>nci-parallel</code>).
+      </p>
+      <ul>
+        <li><strong>Effective Node Cap:</strong> Each MPI worker handles 1 dataset, so never exceed <code>ceil(total_datasets / PPR)</code> nodes. Targeting <strong>3–6 waves</strong> yields the best SU efficiency under dynamic <code>nci-parallel</code> scheduling.</li>
+        <li><strong>All-in-One vs. Modular:</strong> Use <code>autolei_gadi_allinone.pbs</code> for 1–2 nodes or quick runs; switch to <code>--mode modular</code> (<code>submit_pipeline.sh</code>) for <strong>4+ nodes</strong> so multi-node Stage 1 allocations are released before Stage 2 runs on 8 cores.</li>
+        <li><strong>Process Tree per Worker:</strong> <code>nci-parallel (MPI rank) → bash → python3 (autolei-process) → xds_par</code>. Under default <code>XDS_MAX_JOB=1</code>, only <code>xds_par</code> consumes CPU (<code>NCORES_PER_TASK</code> OpenMP threads). If <code>XDS_MAX_JOB &gt; 1</code>, <code>MAXIMUM_NUMBER_OF_PROCESSORS</code> is automatically divided by <code>XDS_MAX_JOB</code> to prevent thread oversubscription. Stage 0 and Stage 2 each run 1 Python process on a single node.</li>
+        <li><strong>Rocky Linux 8/9/10 &amp; Latest Python:</strong> <code>autolei-gadi</code> / <code>gadi_pbs_cli.py</code> use pure Python stdlib (zero external deps) and support <strong>Python 3.9 through latest 3.14 / 3.15+</strong> natively over SSH, with built-in pure-ASCII topology, pipeline, wave, and queue graphs (<code>./autolei-gadi graph</code>). AutoLEI itself supports Python 3.9–3.14.</li>
+      </ul>
+      <table style="margin-bottom:0;">
+        <thead>
+          <tr><th>Gadi Queue</th><th><code>NCORES_PER_TASK</code></th><th><code>xds_par</code> Processes / Node (<code>PPR</code>)</th><th>OpenMP Threads / Process</th><th>NUMA Alignment</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>normal</code> / <code>express</code> (48c)</td><td><code>12</code> (default)</td><td><strong>4 processes / node</strong></td><td>12 threads (48 total)</td><td>1 NUMA domain / process</td></tr>
+          <tr><td><code>normal</code> / <code>express</code> (48c)</td><td><code>6</code></td><td><strong>8 processes / node</strong></td><td>6 threads (48 total)</td><td>2 processes / NUMA domain</td></tr>
+          <tr><td><code>normal</code> / <code>express</code> (48c)</td><td><code>8</code> / <code>24</code></td><td><strong>6 / 2 processes / node</strong></td><td>8 / 24 threads (48 total)</td><td>Cross-NUMA / 1 socket</td></tr>
+          <tr><td><code>normalsr</code> / <code>expresssr</code> (104c)</td><td><code>13</code> (recommended)</td><td><strong>8 processes / node</strong></td><td>13 threads (104 total)</td><td>1 NUMA domain / process</td></tr>
+          <tr><td><code>normalsr</code> / <code>expresssr</code> (104c)</td><td><code>26</code></td><td><strong>4 processes / node</strong></td><td>26 threads (104 total)</td><td>2 NUMA domains / process</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 6. STAGE 2 -->
+  <section id="stage2">
+    <h2>6. Round 2: CellCorr, XDSRefine, Auto-Picker, Merge &amp; SHELX</h2>
+    <div class="card">
+      <p>After inspecting Round 1's <code>xdsrunner.xlsx</code> and <code>phase_reports/phase_analysis_summary.txt</code>, set your target space group, unit cell, refinement options, and optional auto-picker thresholds in <code>config.env</code>:</p>
+      <div class="code-wrap"><button class="copy-btn" type="button">Copy</button><pre><code># 1. CellCorr parameters
+CELL_SG_NUMBER="14"
+CELL_CONSTANTS="10.5 12.2 15.8 90 98.4 90"
+USE_CELL_MODE=true
+
+# 2. Parallel XDSRefine (divergence, scale outliers, joint geometry) + XDS (--cell)
+PARALLEL_MODE="refine"
+REFINE_DIVERGENCE=true
+REFINE_SCALE="2.0"
+REFINE_GEOMETRY=true
+
+# 3. Auto-filter xdsrunner2.xlsx -> xdspicker.xlsx, then merge, cluster, SHELX &amp; SHELXT
+AUTO_FILTER_PICKER=true
+PICKER_MIN_ISA="3.0"
+PICKER_MIN_CC12="80"
+PICKER_SG="14"
+
+RUN_MERGE=true
+MERGE_FOLDER="merge"
+MERGE_ACCEPT_WARNINGS=true
+RUN_CLUSTER=true
+CLUSTER_DISTANCE="0.25"
+RUN_SHELX=true
+RUN_SHELXT=true</code></pre></div>
+      <p>Submit Round 2 (runs CellCorr first, then chains multi-node parallel XDSRefine → Stage 2):</p>
+      <div class="code-wrap"><button class="copy-btn" type="button">Copy</button><pre><code># Apply CellCorr and launch Round 2 (Stage 1 refine -> Stage 2 merge/SHELX)
+./submit_pipeline.sh --apply-cell
+
+# Or re-run Stage 2 alone (e.g., tweaking picker thresholds or cluster distance)
+./submit_pipeline.sh --stage2-only</code></pre></div>
+    </div>
+  </section>
+
+  <!-- 7. TROUBLESHOOTING -->
+  <section id="troubleshoot">
+    <h2>7. Monitoring, SU Accounting &amp; Troubleshooting</h2>
+    <div class="card">
+      <h3 style="margin-top:0;">Essential Gadi Commands</h3>
+      <div class="code-wrap"><button class="copy-btn" type="button">Copy</button><pre><code># Check queued and running jobs
+qstat -u $USER
+
+# Inspect CPU efficiency, peak memory, and JOBFS usage
+qstat -xf &lt;JOBID&gt;
+
+# Check remaining quarterly SU allocation
+nci_account -P &lt;YOUR_PROJ&gt;
+
+# Follow live execution logs (timestamped per run)
+tail -f /scratch/&lt;YOUR_PROJ&gt;/$USER/microed_project/pbs_logs/xds_parallel_*.log</code></pre></div>
+    </div>
+
+    <table>
+      <thead>
+        <tr><th style="width:28%;">Symptom</th><th style="width:30%;">Root Cause</th><th>Resolution</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>qsub: Unknown queue</code> on <code>iointensive</code></td>
+          <td><code>iointensive</code> is a PBS resource (<code>-l iointensive=N</code>), not a <code>-q</code> compute queue</td>
+          <td>Keep <code>PBS_QUEUE="normal"</code> (or <code>normalsr</code>) and enable <code>USE_IOINTENSIVE=true</code> in <code>config.env</code>.</td>
+        </tr>
+        <tr>
+          <td><code>No such file or directory: /scratch/...</code></td>
+          <td>Missing <code>-l storage=...</code> PBS directive</td>
+          <td>Verify <code>PBS_STORAGE</code> in <code>config.env</code> lists every required filesystem (e.g., <code>scratch/ab12+gdata/ab12</code>).</td>
+        </tr>
+        <tr>
+          <td><code>ImportError: libEGL.so.1</code> / <code>libglib-2.0.so.0</code></td>
+          <td>Compute node lacks headless PyQt5 or gfortran shared libraries</td>
+          <td>Switch to Option B (<code>USE_SINGULARITY=true</code>); <code>autolei_gadi.def</code> pre-installs all required Qt5 and <code>libgfortran5</code> libraries.</td>
+        </tr>
+        <tr>
+          <td><code>WorkspaceBusy</code> lock error</td>
+          <td>Stale <code>.autolei-writer.lock</code> from an aborted job, or overlapping nested <code>XDS.INP</code> directories</td>
+          <td>Confirm no active job targets that directory; <code>01_prepare_tasks.sh</code> automatically skips parent folders with nested <code>XDS.INP</code> children.</td>
+        </tr>
+        <tr>
+          <td>Some crystals fail XDS indexing</td>
+          <td>Normal in MicroED batches (weak/blank or poorly tilted crystals)</td>
+          <td>With <code>CONTINUE_ON_DATASET_FAILURE=true</code>, healthy crystals proceed to Stage 2 (including <code>PARTIAL</code> <code>phase-analyse</code> exit code 1) while failed paths are merged into <code>pbs_logs/failed_datasets_&lt;JOBID&gt;.tsv</code>.</td>
+        </tr>
+        <tr>
+          <td>Individual datasets killed by <code>nci-parallel</code></td>
+          <td>Dataset exceeded <code>TASK_TIMEOUT_SEC</code> (default 1800 s)</td>
+          <td>Increase <code>TASK_TIMEOUT_SEC</code> in <code>config.env</code> and re-run Stage 1 with only the failed lines in <code>tasks.txt</code>.</td>
+        </tr>
+        <tr>
+          <td><code>$'\r': command not found</code></td>
+          <td>Windows CRLF line endings transferred to Linux</td>
+          <td>Run <code>sed -i 's/\r$//' config.env *.sh *.pbs *.py autolei-gadi</code> and re-run <code>./01_prepare_tasks.sh</code>.</td>
+        </tr>
+        <tr>
+          <td><code>XSCALE</code> only uses 4 cores</td>
+          <td>AutoLEI hardcodes <code>MAXIMUM_NUMBER_OF_PROCESSORS=4</code> in <code>xds_cluster.py</code></td>
+          <td>Expected behavior; keep <code>POST_NCPUS=8</code> in Stage 2 to avoid wasting SU.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="callout callout-warn">
+      <strong>Quality Note:</strong> Before committing large Gadi SU allocations to production runs, ensure your installed AutoLEI version includes fixes for the Critical/High defects identified in the code review (especially the International vs. Hall space-group bug in <code>shelx_symm_ops.py</code> and the <code>DEXREF.LP</code> typo in <code>xds_refine.py</code>).
+    </div>
+  </section>
+
+  <!-- 8. CLI REFERENCE -->
+  <section id="cli">
+    <h2>8. CLI Reference (<code>autolei-gadi</code>)</h2>
+    <div class="card">
+      <p>
+        <code>autolei-gadi</code> (backed by <code>gadi_pbs_cli.py</code>) is a zero-dependency, pure-stdlib Python 3.9–3.15+ CLI designed for plain SSH sessions on <strong>Rocky Linux 8 / 9 / 10</strong> and <strong>NCI Gadi login nodes</strong> (no X11 or VDI required). The launcher automatically probes <code>python3</code> through <code>python3.15</code>..<code>python3.9</code> (falling back to <code>module load python3</code> on Gadi), persists user defaults in <code>~/.config/autolei_gadi_cli.json</code>, validates Gadi queue/NUMA/storage constraints before submission, renders pure-ASCII topology and wave graphs, and executes PBS commands safely via <code>shell=False</code>.
+      </p>
+
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="cli-cmds" type="button">Subcommands (11)</button>
+        <button class="tab-btn" data-tab="cli-recipes" type="button">Recipes &amp; Workflows</button>
+        <button class="tab-btn" data-tab="cli-ascii" type="button">ASCII Graph Previews</button>
+        <button class="tab-btn" data-tab="cli-flags" type="button">Flag Reference</button>
+      </div>
+
+      <!-- TAB 1: SUBCOMMANDS -->
+      <div class="tab-panel active" id="cli-cmds">
+        <p style="margin-bottom:10px;">
+          Running <code>./autolei-gadi</code> with no arguments opens the interactive <code>wizard</code> on a TTY (or prints <code>--help</code> when piped).
+        </p>
+        <table>
+          <thead>
+            <tr><th style="width:17%;">Subcommand</th><th style="width:36%;">Typical Invocation</th><th>Purpose</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>wizard</code></td>
+              <td><code>./autolei-gadi wizard</code></td>
+              <td>4-step interactive prompt (mode, compute/storage, paths, workflow stages) with validation, ASCII topology/wave preview, and submit/dry-run/write actions.</td>
+            </tr>
+            <tr>
+              <td><code>graph</code></td>
+              <td><code>./autolei-gadi graph -P xy12 --nodes 2 --datasets 36</code></td>
+              <td>Prints the pure-ASCII pipeline flow, per-node NUMA worker core map, and estimated wave schedule without submitting.</td>
+            </tr>
+            <tr>
+              <td><code>validate</code></td>
+              <td><code>./autolei-gadi validate -P xy12 -q normalsr --nodes 2 --cores-per-task 13</code></td>
+              <td>Validates queue, CPU divisibility, <code>jobfs</code> cap (400 GB/node), walltime, storage, and CellCorr syntax; prints summary + ASCII graph (exit <code>0</code> or <code>2</code>).</td>
+            </tr>
+            <tr>
+              <td><code>render</code></td>
+              <td><code>./autolei-gadi render -P xy12 --nodes 2 -o run.pbs</code></td>
+              <td>Renders a patched LF-only <code>autolei_gadi_allinone.pbs</code> (or <code>config.env</code> when <code>--mode modular</code>) to stdout or <code>-o &lt;file&gt;</code> without calling <code>qsub</code>.</td>
+            </tr>
+            <tr>
+              <td><code>submit</code></td>
+              <td><code>./autolei-gadi submit -P xy12 --nodes 2 [--dry-run] [-y]</code></td>
+              <td>Validates, saves defaults, generates the PBS script (or updates <code>config.env</code>), and submits via <code>qsub</code> (or <code>submit_pipeline.sh</code> in modular mode).</td>
+            </tr>
+            <tr>
+              <td><code>status</code></td>
+              <td><code>./autolei-gadi status [--user &lt;u&gt;] [--raw] [--no-graph]</code></td>
+              <td>Runs <code>qstat -u</code>, renders an ASCII queue-state bar chart (Running / Queued / Held / Exiting), and prints a clean job table.</td>
+            </tr>
+            <tr>
+              <td><code>inspect</code></td>
+              <td><code>./autolei-gadi inspect &lt;JOBID&gt;</code></td>
+              <td>Runs <code>qstat -xf &lt;JOBID&gt;</code> to inspect full PBS accounting (CPU efficiency, peak memory, walltime, <code>jobfs</code>, exit status).</td>
+            </tr>
+            <tr>
+              <td><code>cancel</code></td>
+              <td><code>./autolei-gadi cancel &lt;JOBID&gt; [-y]</code></td>
+              <td>Prompts for confirmation (unless <code>-y</code>) and deletes a queued/running job via <code>qdel</code>.</td>
+            </tr>
+            <tr>
+              <td><code>su</code></td>
+              <td><code>./autolei-gadi su [-P &lt;PROJ&gt;]</code></td>
+              <td>Queries NCI Gadi Service Unit (SU) allocation and usage via <code>nci_account</code>.</td>
+            </tr>
+            <tr>
+              <td><code>logs</code></td>
+              <td><code>./autolei-gadi logs [--latest] [--file &lt;f&gt;] [-n/--lines 80]</code></td>
+              <td>Lists the 20 newest files in <code>LOG_DIR</code>, or tails the last <code>-n</code>/<code>--lines</code> lines of <code>--latest</code> or a specific <code>--file</code>.</td>
+            </tr>
+            <tr>
+              <td><code>preset</code></td>
+              <td><code>./autolei-gadi preset {show|save|load} [path.json]</code></td>
+              <td>Displays effective defaults, saves a shareable JSON preset, or loads a JSON preset into <code>~/.config/autolei_gadi_cli.json</code>.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- TAB 2: RECIPES -->
+      <div class="tab-panel" id="cli-recipes">
+        <div class="acc-toolbar">
+          <button class="acc-ctrl" data-acc="expand" type="button">Expand All</button>
+          <button class="acc-ctrl" data-acc="collapse" type="button">Collapse All</button>
+        </div>
+
+        <details class="cli-acc" open>
+          <summary><span><span class="cli-badge">Test</span>Single-Node Sub-Node Pilot Run (12 Cores / 48 GB)</span><span class="acc-summary-meta">allinone mode</span></summary>
+          <div class="acc-body">
+            <p>Validate your environment and dataset paths cheaply on a fraction of 1 node before scaling up:</p>
+            <div class="code-wrap"><button class="copy-btn" type="button">Copy</button><pre><code># 1. Preview layout &amp; dry-run command
+./autolei-gadi submit -P xy12 -q express --subnode-cpus 12 --subnode-mem 48 \
+  --cores-per-task 12 --walltime 00:30:00 --datasets 4 --dry-run
+
+# 2. Submit directly (skip confirmation with -y)
+./autolei-gadi submit -P xy12 -q express --subnode-cpus 12 --subnode-mem 48 \
+  --cores-per-task 12 --walltime 00:30:00 -y</code></pre></div>
+          </div>
+        </details>
+
+        <details class="cli-acc">
+          <summary><span><span class="cli-badge">Round 1</span>Multi-Node Initial P1 XDS + Phase Analysis (+ Optional iointensive)</span><span class="acc-summary-meta">normal / normalsr</span></summary>
+          <div class="acc-body">
+            <div class="code-wrap"><button class="copy-btn" type="button">Copy</button><pre><code># 2 x normal nodes (96 cores = 8 workers x 12 cores) with /iointensive NVMe staging
+./autolei-gadi submit -P xy12 -q normal --nodes 2 --cores-per-task 12 \
+  --walltime 02:00:00 --iointensive --iointensive-units 1 --fast-stage \
+  --project-dir /scratch/xy12/$USER/microed_project --datasets 40
+
+# High-throughput Sapphire Rapids (normalsr: 104 cores/node = 8 workers x 13 cores)
+./autolei-gadi submit -P xy12 -q normalsr --nodes 2 --cores-per-task 13 \
+  --walltime 02:00:00 --fast-stage --jobfs 250 --datasets 80</code></pre></div>
+          </div>
+        </details>
+
+        <details class="cli-acc">
+          <summary><span><span class="cli-badge">Round 2</span>CellCorr + Parallel XDSRefine + Auto-Picker + Merge + SHELX / SHELXT</span><span class="acc-summary-meta">Full headless pipeline</span></summary>
+          <div class="acc-body">
+            <div class="code-wrap"><button class="copy-btn" type="button">Copy</button><pre><code>./autolei-gadi submit -P xy12 -q normal --nodes 2 --cores-per-task 12 \
+  --project-dir /scratch/xy12/$USER/microed_project \
+  --cell-corr --sg 14 --cell "10.5 12.2 15.8 90 98.4 90" \
+  --parallel-mode refine --cell-mode \
+  --auto-picker --picker-min-isa 3.0 --picker-min-cc12 80 --picker-sg 14 \
+  --cluster --cluster-distance 0.25 \
+  --merge --accept-warnings --shelx --shelxt \
+  --save-script round2_refine_merge.pbs --dry-run</code></pre></div>
+          </div>
+        </details>
+
+        <details class="cli-acc">
+          <summary><span><span class="cli-badge">Modular</span>3-Stage SU-Saving Mode, Dependency Chaining &amp; Offline Render</span><span class="acc-summary-meta">4+ nodes / pipelines</span></summary>
+          <div class="acc-body">
+            <p>Use <code>--mode modular</code> so Stage 1 releases all compute nodes before Stage 2 runs on 8 cores:</p>
+            <div class="code-wrap"><button class="copy-btn" type="button">Copy</button><pre><code># Modular Stage 0 Convert -&gt; Stage 1 XDS -&gt; Stage 2 Post-Merge
+./autolei-gadi submit --mode modular --action with-convert \
+  -P xy12 -q normal --nodes 4 --cores-per-task 12 --convert-format mrc --xds-generate
+
+# Modular Round 2 (CellCorr + XDSRefine -&gt; Stage 2) or Stage 2 only
+./autolei-gadi submit --mode modular --action apply-cell \
+  -P xy12 --sg 14 --cell "10.5 12.2 15.8 90 98.4 90" --parallel-mode refine --cell-mode
+./autolei-gadi submit --mode modular --action stage2-only -P xy12 --merge --cluster --shelx
+
+# Chain a custom or rendered PBS script after an existing job ID
+./autolei-gadi render -P xy12 --nodes 2 -o stage_b.pbs
+./autolei-gadi submit --mode custom --pbs-file stage_b.pbs --depend 12345678.gadi-pbs</code></pre></div>
+          </div>
+        </details>
+
+        <details class="cli-acc">
+          <summary><span><span class="cli-badge">Presets</span>Save, Share &amp; Replay Team JSON Presets</span><span class="acc-summary-meta">Reproducibility</span></summary>
+          <div class="acc-body">
+            <div class="code-wrap"><button class="copy-btn" type="button">Copy</button><pre><code># Save current settings during submission into a version-controlled JSON file
+./autolei-gadi submit -P xy12 -q normalsr --nodes 2 --cores-per-task 13 \
+  --save-preset team_normalsr.json --dry-run
+
+# Inspect, load, or apply a preset on another run
+./autolei-gadi preset show
+./autolei-gadi preset load team_normalsr.json
+./autolei-gadi submit --preset team_normalsr.json --project-dir /scratch/xy12/$USER/sample_02</code></pre></div>
+          </div>
+        </details>
+
+        <details class="cli-acc">
+          <summary><span><span class="cli-badge">Monitor</span>Queue Status Graph, Accounting, Cancellation &amp; Log Tail</span><span class="acc-summary-meta">qstat / qdel / nci_account</span></summary>
+          <div class="acc-body">
+            <div class="code-wrap"><button class="copy-btn" type="button">Copy</button><pre><code>./autolei-gadi status                         # ASCII state bar chart + job table
+./autolei-gadi inspect 12345678.gadi-pbs      # Full qstat -xf accounting
+./autolei-gadi su -P xy12                     # Quarterly SU balance (nci_account)
+./autolei-gadi logs                           # List 20 most recent files in LOG_DIR
+./autolei-gadi logs --latest -n 120           # Tail last 120 lines of newest log
+./autolei-gadi cancel 12345678.gadi-pbs       # Safe qdel with confirmation prompt</code></pre></div>
+          </div>
+        </details>
+      </div>
+
+      <!-- TAB 3: ASCII GRAPHS -->
+      <div class="tab-panel" id="cli-ascii">
+        <p style="margin-bottom:10px;">
+          Pure-ASCII diagrams render cleanly over any SSH terminal (macOS Terminal, Windows Terminal, PuTTY, tmux/screen) without Unicode font issues:
+        </p>
+        <div class="code-wrap"><button class="copy-btn" type="button">Copy</button><pre class="ascii-graph"><code>$ ./autolei-gadi graph -P xy12 -q normal --nodes 2 --cores-per-task 12 --datasets 36
+
+Pipeline Flow ([ON ] = active in this job, [off] = skipped):
+  +----------------------+     +----------------------+     +======================+     +======================+
+  | [off] Stage 0        | --&gt; | [off] CellCorr       | --&gt; | [ON ] Stage 1 MPI    | --&gt; | [ON ] Stage 2        |
+  | skipped              |     | skipped              |     | xds                  |     | xlsx,phase           |
+  +----------------------+     +----------------------+     +======================+     +======================+
+
++-- Gadi Compute Topology: 2 x normal (96 CPUs, 380 GB RAM) -------------------+
+| OpenMPI map: --map-by ppr:1:NUMA:PE=12  |  XDS: 1 job x 12 thr               |
+| Node 0 [48c / 190GB max PBS mem]:                                            |
+|   N0[############]W0  |  N1[############]W1                                  |
+|   N2[############]W2  |  N3[############]W3                                  |
+| Node 1 [48c / 190GB max PBS mem]:                                            |
+|   N0[############]W4  |  N1[############]W5                                  |
+|   N2[############]W6  |  N3[############]W7                                  |
+| Storage: scratch/xy12+gdata/xy12 | direct /scratch                           |
+| Fast Scratch: $PBS_JOBFS (200GB total, 100GB/node)                           |
+| ---------------------------------------------------------------------------- |
+| Estimated Workload Schedule (36 datasets / 8 workers -&gt; 5 wave(s)):          |
+|   Wave 1: [################################]   8/8 active                    |
+|   Wave 2: [################################]   8/8 active                    |
+|   Wave 3: [################################]   8/8 active                    |
+|   Wave 4: [################################]   8/8 active                    |
+|   Wave 5: [################................]   4/8 active (4 idle)           |
++------------------------------------------------------------------------------+</code></pre></div>
+
+        <details class="cli-acc">
+          <summary><span><span class="cli-badge">status</span>Queue State Bar Chart Preview (<code>autolei-gadi status</code>)</span><span class="acc-summary-meta">Expand preview</span></summary>
+          <div class="acc-body">
+            <div class="code-wrap"><button class="copy-btn" type="button">Copy</button><pre class="ascii-graph"><code>$ ./autolei-gadi status
+Queue State Graph (Total: 3 job(s)):
+  H (Held   ) | ##########                     | 1
+  Q (Queued ) | ##########                     | 1
+  R (Running) | ##########                     | 1
+
+JOB ID                 NAME                 USER         WALLTIME (ELAPSED)   STATE QUEUE
+--------------------------------------------------------------------------------------------------
+12345678.gadi-pbs      autolei_xds          jdoe         02:00:00 (00:18:42)  R     normal-exec
+12345679.gadi-pbs      autolei_post         jdoe         01:00:00 (--)        H     normal-exec
+12345680.gadi-pbs      autolei_s02          jdoe         02:00:00 (--)        Q     normalsr-exec</code></pre></div>
+          </div>
+        </details>
+      </div>
+
+      <!-- TAB 4: FLAGS -->
+      <div class="tab-panel" id="cli-flags">
+        <div class="acc-toolbar">
+          <button class="acc-ctrl" data-acc="expand" type="button">Expand All</button>
+          <button class="acc-ctrl" data-acc="collapse" type="button">Collapse All</button>
+        </div>
+
+        <details class="cli-acc" open>
+          <summary><span><span class="cli-badge">1</span>Resources, Queues &amp; Fast Storage</span><span class="acc-summary-meta">15 flags</span></summary>
+          <div class="acc-body">
+            <table>
+              <thead><tr><th style="width:34%;">Flag</th><th>Description</th></tr></thead>
+              <tbody>
+                <tr><td><code>-P, --project &lt;CODE&gt;</code></td><td>NCI project code; also updates derived <code>/scratch</code> &amp; <code>/g/data</code> paths unless <code>--no-sync-paths</code> is passed.</td></tr>
+                <tr><td><code>-q, --queue {normal|express|normalsr|expresssr}</code></td><td>Gadi compute queue (48 cores / 190 GB max PBS <code>mem</code> or 104 cores / 500 GB max PBS <code>mem</code>).</td></tr>
+                <tr><td><code>-N, --job-name &lt;NAME&gt;</code></td><td>PBS job name (default <code>autolei_gadi</code>).</td></tr>
+                <tr><td><code>--nodes &lt;N&gt;</code></td><td>Number of full compute nodes (switches sizing mode to full nodes).</td></tr>
+                <tr><td><code>--subnode-cpus &lt;C&gt;</code> / <code>--subnode-mem &lt;GB&gt;</code></td><td>Single-node sub-node test sizing in <code>allinone</code> mode (e.g., 12 CPUs / 48 GB).</td></tr>
+                <tr><td><code>--cores-per-task &lt;C&gt;</code> / <code>--xds-max-job &lt;J&gt;</code></td><td>Cores pinned per dataset (<code>NCORES_PER_TASK</code>) and XDS <code>MAXIMUM_NUMBER_OF_JOBS</code> (default <code>1</code>).</td></tr>
+                <tr><td><code>--jobfs &lt;GB&gt;</code> / <code>--walltime &lt;HH:MM:SS&gt;</code></td><td>Per-node <code>$PBS_JOBFS</code> (1–400 GB) and walltime (e.g., <code>02:00:00</code>).</td></tr>
+                <tr><td><code>--storage &lt;SPEC&gt;</code></td><td>PBS <code>-l storage=</code> mount string (e.g., <code>scratch/xy12+gdata/xy12</code>).</td></tr>
+                <tr><td><code>--iointensive</code> / <code>--no-iointensive</code></td><td>Enable/disable Gadi <code>-l iointensive=N</code> (<code>/iointensive</code> NVMe tier); set count with <code>--iointensive-units &lt;N&gt;</code>.</td></tr>
+                <tr><td><code>--fast-stage</code> / <code>--no-fast-stage</code></td><td>Stage individual dataset files to <code>$PBS_JOBFS</code> or <code>/iointensive</code> before running XDS.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </details>
+
+        <details class="cli-acc">
+          <summary><span><span class="cli-badge">2</span>Paths &amp; Software Environment</span><span class="acc-summary-meta">7 flags</span></summary>
+          <div class="acc-body">
+            <table>
+              <thead><tr><th style="width:34%;">Flag</th><th>Description</th></tr></thead>
+              <tbody>
+                <tr><td><code>--project-dir &lt;DIR&gt;</code></td><td>Experiment root on <code>/scratch</code> (also updates default <code>--settings-txt</code> and <code>--log-dir</code> if omitted).</td></tr>
+                <tr><td><code>--settings-txt &lt;FILE&gt;</code> / <code>--log-dir &lt;DIR&gt;</code></td><td>Path to <code>Input_parameters.txt</code> and PBS log directory.</td></tr>
+                <tr><td><code>--singularity</code> / <code>--no-singularity</code></td><td>Toggle between Singularity/Apptainer <code>.sif</code> container and native Python venv.</td></tr>
+                <tr><td><code>--venv &lt;DIR&gt;</code> / <code>--sif &lt;FILE&gt;</code></td><td>Path to AutoLEI Python venv or <code>autolei_gadi.sif</code> container image.</td></tr>
+                <tr><td><code>--xds-bin-dir &lt;DIR&gt;</code></td><td>Directory containing <code>xds_par</code>, <code>xscale_par</code>, <code>xdsconv</code> (and optional <code>shelxt</code>).</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </details>
+
+        <details class="cli-acc">
+          <summary><span><span class="cli-badge">3</span>AutoLEI Workflow Stage Toggles</span><span class="acc-summary-meta">Stage 0 / CellCorr / Stage 1 / Stage 2</span></summary>
+          <div class="acc-body">
+            <table>
+              <thead><tr><th style="width:38%;">Flag</th><th>Description</th></tr></thead>
+              <tbody>
+                <tr><td><code>--convert</code> / <code>--no-convert</code>, <code>--convert-format {mrc|emd|nxs}</code></td><td>Enable Stage 0 raw stack conversion to SMV <code>.img</code> and select source format.</td></tr>
+                <tr><td><code>--xds-generate</code> / <code>--no-xds-generate</code></td><td>Run <code>autolei-process xds-generate</code> from <code>Input_parameters.txt</code>.</td></tr>
+                <tr><td><code>--cell-corr</code>, <code>--sg &lt;1..230&gt;</code>, <code>--cell "&lt;a b c al be ga&gt;"</code></td><td>Write <code>Cell_information.txt</code> and apply space group &amp; unit cell to all <code>XDS.INP</code> files.</td></tr>
+                <tr><td><code>--parallel-mode {xds|geometry|refine}</code>, <code>--cell-mode</code></td><td>Choose Stage 1 worker action and toggle <code>--cell</code> mode (<code>xdsrunner2.xlsx</code>).</td></tr>
+                <tr><td><code>--task-timeout &lt;SEC&gt;</code>, <code>--parallel</code> / <code>--no-parallel</code>, <code>--path-filter</code> / <code>--no-path-filter</code></td><td>Per-dataset timeout (default <code>1800</code> s), toggle Stage 1, or toggle <code>.</code>/<code>!</code> directory filtering.</td></tr>
+                <tr><td><code>--refresh-excel</code> / <code>--no-refresh-excel</code>, <code>--phase-analyse</code> / <code>--no-phase-analyse</code>, <code>--phase-cutoff &lt;F&gt;</code>, <code>--compare-correct</code></td><td>Toggle Stage 2 workbook rebuild and <code>phase-analyse</code> options (default cutoff <code>0.40</code>).</td></tr>
+                <tr><td><code>--auto-picker</code>, <code>--picker-min-isa</code>, <code>--picker-min-cc12</code>, <code>--picker-min-comp</code>, <code>--picker-sg</code></td><td>Automatically filter <code>xdsrunner*.xlsx</code> into <code>xdspicker.xlsx</code> (with <code>.bak</code> backup).</td></tr>
+                <tr><td><code>--cluster</code>, <code>--cluster-distance &lt;F&gt;</code></td><td>Run intensity correlation clustering (default distance <code>0.25</code>).</td></tr>
+                <tr><td><code>--merge</code>, <code>--merge-folder &lt;NAME&gt;</code>, <code>--accept-warnings</code></td><td>Run XSCALE merge into <code>--merge-folder</code> (default <code>merge</code>).</td></tr>
+                <tr><td><code>--shelx</code>, <code>--shelxt</code></td><td>Run SHELX export (<code>XDSCONV</code>) and optional <code>SHELXT</code> structure solution.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </details>
+
+        <details class="cli-acc">
+          <summary><span><span class="cli-badge">4</span>Submission Modes, Presets, Graphs &amp; Subcommand Flags</span><span class="acc-summary-meta">allinone / modular / custom</span></summary>
+          <div class="acc-body">
+            <table>
+              <thead><tr><th style="width:38%;">Flag</th><th>Description</th></tr></thead>
+              <tbody>
+                <tr><td><code>--mode {allinone|modular|custom}</code></td><td>Submit single-file <code>allinone</code> PBS script, 3-stage <code>modular</code> pipeline, or an existing <code>custom</code> <code>.pbs</code> file.</td></tr>
+                <tr><td><code>--action {standard|with-convert|apply-cell|stage2-only}</code></td><td>Select <code>submit_pipeline.sh</code> workflow in <code>--mode modular</code> (legacy <code>--with-convert</code> forms also accepted via <code>=</code>).</td></tr>
+                <tr><td><code>--pbs-file &lt;FILE&gt;</code> / <code>--depend &lt;JOBID&gt;</code></td><td>Custom PBS file path (<code>--mode custom</code>) and PBS <code>-W depend=afterok:&lt;JOBID&gt;</code> chaining (<code>allinone</code>/<code>custom</code>).</td></tr>
+                <tr><td><code>--preset &lt;JSON&gt;</code> / <code>--datasets &lt;N&gt;</code> / <code>--no-graph</code></td><td>Load a JSON preset file, estimate wave schedule for <code>N</code> datasets, or hide ASCII diagrams.</td></tr>
+                <tr><td><code>submit</code>: <code>--dry-run</code>, <code>-y/--yes</code>, <code>--save-script &lt;F&gt;</code>, <code>--save-preset &lt;JSON&gt;</code></td><td>Preview exact command (without overwriting default preset), skip prompt, pin script path, or snapshot JSON preset.</td></tr>
+                <tr><td><code>render</code>: <code>-o/--output &lt;F&gt;</code>, <code>--force</code></td><td>Write rendered script/config to disk (LF endings) or bypass validation errors.</td></tr>
+                <tr><td><code>status</code> / <code>logs</code> / <code>cancel</code> / <code>su</code></td><td><code>status</code>: <code>--user</code>, <code>--raw</code>, <code>--no-graph</code> &middot; <code>logs</code>: <code>--dir</code>, <code>--file</code>, <code>--latest</code>, <code>-n/--lines</code> &middot; <code>cancel</code>: <code>-y</code> &middot; <code>su</code>: <code>-P</code>.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <!-- 9. COMPLETE SCRIPT EXAMPLES -->
+  <section id="examples">
+    <h2>9. Complete PBS &amp; Helper Script Examples</h2>
+    <div class="card">
+      <p>Select any file below to inspect or copy the complete, ready-to-deploy script from this kit:</p>
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="ex-allinone" type="button">autolei_gadi_allinone.pbs (Single-File)</button>
+        <button class="tab-btn" data-tab="ex-pbs0" type="button">00_gadi_convert.pbs</button>
+        <button class="tab-btn" data-tab="ex-pbs1" type="button">02_gadi_xds_parallel.pbs</button>
+        <button class="tab-btn" data-tab="ex-pbs2" type="button">03_gadi_post_merge.pbs</button>
+        <button class="tab-btn" data-tab="ex-cell" type="button">02b_apply_cell_corr.sh</button>
+        <button class="tab-btn" data-tab="ex-config" type="button">config.env</button>
+        <button class="tab-btn" data-tab="ex-worker" type="button">run_one_dataset.sh</button>
+        <button class="tab-btn" data-tab="ex-prep" type="button">01_prepare_tasks.sh</button>
+        <button class="tab-btn" data-tab="ex-submit" type="button">submit_pipeline.sh</button>
+        <button class="tab-btn" data-tab="ex-def" type="button">autolei_gadi.def</button>
+      </div>
+
+      <div class="tab-panel active" id="ex-allinone">
+        <div class="code-wrap"><button class="copy-btn" type="button">Copy</button><pre><code>#!/bin/bash
+# ==============================================================================
+# AutoLEI on NCI Gadi — Complete Standalone All-in-One PBS Pro Script
+# ==============================================================================
+# Just edit the #PBS headers and "USER CONFIGURATION" block below, then submit:
+#   qsub autolei_gadi_allinone.pbs
+#
+# No external config.env or helper scripts are required. Multi-node safe:
+#   - Automatically generates an ephemeral shared worker script + tasks.txt
+#     under ${PROJECT_DIR}/.autolei_pbs_${PBS_JOBID}/ so all compute nodes
+#     can execute it, and cleans it up automatically on exit.
+#   - Uses NCI Gadi's nci-parallel (OpenMPI) + OpenMP xds_par with NUMA-aware
+#     pinning, XDS.INP thread sync, per-rank $PBS_JOBFS / /iointensive config
+#     isolation, and partial-failure resilience.
+# ==============================================================================
+
+# --- NCI Gadi PBS Pro Resource Directives -------------------------------------
+#PBS -P YOUR_PROJECT_CODE
+#PBS -q normal
+#PBS -N autolei_gadi
+#PBS -l ncpus=96
+#PBS -l mem=380GB
+#PBS -l jobfs=200GB
+#PBS -l walltime=02:00:00
+#PBS -l storage=scratch/YOUR_PROJECT_CODE+gdata/YOUR_PROJECT_CODE
+#PBS -l wd
+#PBS -j oe
+# Optional: uncomment the line below to request Gadi's 1 PB NVMe /iointensive tier
+##PBS -l iointensive=1
+
+# Sizing reference for NCI Gadi compute queues (multi-node = full-node multiples; mem &amp; jobfs are totals divided across nodes):
+#   normal   / express   :  48 cores, 190 GB max PBS mem (192 GB phys), 400 GB max jobfs / node (4 x 12 NUMA)
+#   normalsr / expresssr : 104 cores, 500 GB max PBS mem (512 GiB phys), 400 GB max jobfs / node (8 x 13 NUMA)
+# Single-node test example: ncpus=12, mem=48GB, jobfs=50GB (with NCORES_PER_TASK=12; runs direct loop when NTASKS=1)
+
+set -euo pipefail
+
+# ==============================================================================
+# USER CONFIGURATION (Edit this section before qsub)
+# ==============================================================================
+
+# --- Paths &amp; Software Environment (on /scratch and /g/data) -------------------
+PROJECT_DIR="/scratch/YOUR_PROJECT_CODE/${USER}/microed_project"
+SETTINGS_TXT="${PROJECT_DIR}/Input_parameters.txt"
+LOG_DIR="${PROJECT_DIR}/pbs_logs"
+
+# Native Python venv (default) OR Singularity container (.sif)
+USE_SINGULARITY=false
+AUTOLEI_VENV="/g/data/YOUR_PROJECT_CODE/apps/venvs/autolei"
+SIF_IMAGE="/g/data/YOUR_PROJECT_CODE/apps/containers/autolei_gadi.sif"
+XDS_BIN_DIR="/g/data/YOUR_PROJECT_CODE/apps/xds"
+
+# Gadi Modules (leave MODULE_OPENMPI empty so nci-parallel loads its matched OpenMPI)
+MODULE_OPENMPI=""
+MODULE_NCI_PARALLEL="nci-parallel/1.0.0a"
+MODULE_PYTHON="python3/3.12.1"
+MODULE_SINGULARITY="singularity"
+
+# --- Parallelism, Threading &amp; Fast NVMe Staging -------------------------------
+NCORES_PER_TASK=12          # Must divide PBS_NCPUS (12 on normal or 13 on normalsr = NUMA-aligned)
+XDS_MAX_JOB=1               # Keep 1 so XDS threads == NCORES_PER_TASK without oversubscription
+SYNC_XDS_THREADS=true       # true -&gt; sync MAXIMUM_NUMBER_OF_JOBS/PROCESSORS in XDS.INP before run
+TASK_TIMEOUT_SEC=1800       # Per-dataset nci-parallel timeout (seconds)
+CONTINUE_ON_DATASET_FAILURE=true  # true -&gt; keep going if some crystals fail; log in failed_datasets_*.tsv
+PATH_FILTER=true            # true -&gt; skip directories starting with "." or containing "!"
+
+# Fast staging onto local NVMe SSD ($PBS_JOBFS &lt;= 400GB/node, or /iointensive if #PBS -l iointensive=1)
+USE_FAST_STAGE=false        # true -&gt; stage each dataset's files to NVMe before XDS, rsync outputs back
+USE_IOINTENSIVE=false       # true -&gt; stage under /iointensive (requires #PBS -l iointensive=N above)
+
+# --- Workflow Stage Toggles (Enable the stages you want in this run) ----------
+# 0. Optional raw image conversion (MRC / EMD / NXS -&gt; SMV .img) &amp; XDS.INP generation
+RUN_CONVERT=false
+CONVERT_FORMAT="mrc"        # "mrc", "emd", or "nxs"
+RUN_XDS_GENERATE=false      # true -&gt; generate XDS.INP files from SETTINGS_TXT
+
+# 1. Optional Unit-Cell Correction (CellCorr) — enable for Round 2 after Phase Analysis
+RUN_CELL_CORR=false
+CELL_SG_NUMBER=""           # e.g., "14" (integer 1-230)
+CELL_CONSTANTS=""           # e.g., "10.5 12.2 15.8 90 98.4 90" (6 values)
+
+# 2. Multi-Node Parallel Stage (xds | geometry | refine)
+RUN_PARALLEL_STAGE=true
+PARALLEL_MODE="xds"         # "xds" | "geometry" | "refine"
+USE_CELL_MODE=false         # true -&gt; --cell mode (writes/reads xdsrunner2.xlsx)
+
+# XDSRefine options (used only when PARALLEL_MODE="refine")
+REFINE_DIVERGENCE=true
+REFINE_SCALE="2.0"          # Outlier scale ratio (float, or "false" to disable)
+REFINE_GEOMETRY=true
+REFINE_BEAM_CENTRE=false
+REFINE_INDEX="false"        # Index threshold (float, or "false" to disable)
+REFINE_RESOLUTION="false"   # Two space-separated resolution bounds "low high" (e.g., "20 0.8"), or "false"
+
+# 3. Post-Processing, Phase Analysis, Auto-Picker, Cluster, Merge, SHELX &amp; SHELXT
+RUN_REFRESH_EXCEL=true      # Rebuild xdsrunner.xlsx (or xdsrunner2.xlsx) after parallel runs
+RUN_PHASE_ANALYSE=true
+PHASE_CUTOFF="0.40"
+PHASE_COMPARE_CORRECT=false
+
+# Optional automated xdspicker.xlsx filtering from xdsrunner*.xlsx (backs up existing file to .bak)
+AUTO_FILTER_PICKER=false
+PICKER_MIN_ISA="0"          # Minimum ISa (e.g., "3.0"; "0" disables)
+PICKER_MIN_CC12="0"         # Minimum CC1/2 % (e.g., "80"; "0" disables)
+PICKER_MIN_COMPLETENESS="0" # Minimum completeness % (e.g., "20"; "0" disables)
+PICKER_SG=""                # Exact space-group number (e.g., "14"; empty = any)
+
+RUN_MERGE=false
+MERGE_FOLDER="merge"
+MERGE_ACCEPT_WARNINGS=false
+RUN_CLUSTER=false
+CLUSTER_DISTANCE="0.25"
+RUN_SHELX=false
+RUN_SHELXT=false
+
+# ==============================================================================
+# RUNTIME SETUP &amp; VALIDATION (Usually no edits needed below this line)
+# ==============================================================================
+PROJECT_DIR="${PROJECT_DIR%/}"
+
+if [[ "${PROJECT_DIR}" == *"YOUR_PROJECT_CODE"* || "${XDS_BIN_DIR}" == *"YOUR_PROJECT_CODE"* || ( "${USE_SINGULARITY}" != "true" &amp;&amp; "${AUTOLEI_VENV}" == *"YOUR_PROJECT_CODE"* ) || ( "${USE_SINGULARITY}" == "true" &amp;&amp; "${SIF_IMAGE}" == *"YOUR_PROJECT_CODE"* ) ]]; then
+  echo "ERROR: Please replace YOUR_PROJECT_CODE in the #PBS headers and USER CONFIGURATION section first." &gt;&amp;2
+  exit 1
+fi
+if [[ ! -d "${PROJECT_DIR}" ]]; then
+  echo "ERROR: PROJECT_DIR does not exist: ${PROJECT_DIR}" &gt;&amp;2
+  exit 1
+fi
+mkdir -p "${LOG_DIR}"
+
+case "${PARALLEL_MODE}" in
+  xds|geometry|refine) ;;
+  *)
+    echo "ERROR: Invalid PARALLEL_MODE '${PARALLEL_MODE}'. Expected 'xds', 'geometry', or 'refine'." &gt;&amp;2
+    exit 1
+    ;;
+esac
+
+module purge
+if [[ -n "${MODULE_OPENMPI}" ]]; then
+  module load "${MODULE_OPENMPI}"
+fi
+module load "${MODULE_NCI_PARALLEL}"
+
+if [[ "${USE_SINGULARITY}" == "true" ]]; then
+  module load "${MODULE_SINGULARITY}"
+else
+  module load "${MODULE_PYTHON}"
+  # shellcheck disable=SC1091
+  source "${AUTOLEI_VENV}/bin/activate"
+fi
+
+if [[ "${USE_SINGULARITY}" != "true" &amp;&amp; -d "${AUTOLEI_VENV}/bin" ]]; then
+  export PATH="${AUTOLEI_VENV}/bin:${PATH}"
+fi
+export PATH="${XDS_BIN_DIR}:${PATH}"
+export QT_QPA_PLATFORM=offscreen
+export MPLBACKEND=Agg
+export OPENBLAS_NUM_THREADS=1
+export MKL_NUM_THREADS=1
+
+# Determine node &amp; NUMA geometry from Gadi queue
+QUEUE_NAME="${PBS_QUEUE:-normal}"
+case "${QUEUE_NAME}" in
+  normalsr*|expresssr*)
+    CORES_PER_NODE=104
+    CORES_PER_NUMA=13
+    ;;
+  *)
+    CORES_PER_NODE=48
+    CORES_PER_NUMA=12
+    ;;
+esac
+
+TOTAL_CPUS="${PBS_NCPUS:-${NCORES_PER_TASK}}"
+if (( TOTAL_CPUS % NCORES_PER_TASK != 0 )); then
+  echo "ERROR: PBS_NCPUS (${TOTAL_CPUS}) must be a multiple of NCORES_PER_TASK (${NCORES_PER_TASK})." &gt;&amp;2
+  exit 1
+fi
+if (( TOTAL_CPUS &gt; CORES_PER_NODE &amp;&amp; CORES_PER_NODE % NCORES_PER_TASK != 0 )); then
+  echo "ERROR: For multi-node jobs, NCORES_PER_TASK (${NCORES_PER_TASK}) must evenly divide CORES_PER_NODE (${CORES_PER_NODE})." &gt;&amp;2
+  exit 1
+fi
+if (( XDS_MAX_JOB &lt; 1 || XDS_MAX_JOB &gt; NCORES_PER_TASK )); then
+  echo "ERROR: XDS_MAX_JOB (${XDS_MAX_JOB}) must be between 1 and NCORES_PER_TASK (${NCORES_PER_TASK})." &gt;&amp;2
+  exit 1
+fi
+
+XDS_PROCS_PER_JOB=$(( NCORES_PER_TASK / XDS_MAX_JOB ))
+if (( XDS_PROCS_PER_JOB &lt; 1 )); then
+  XDS_PROCS_PER_JOB=1
+fi
+HEAD_CORES=$(( TOTAL_CPUS &lt; CORES_PER_NODE ? TOTAL_CPUS : CORES_PER_NODE ))
+
+# Shared ephemeral runtime folder on /scratch (visible across ALL nodes in multi-node jobs)
+SHARED_RUN_DIR="${PROJECT_DIR}/.autolei_pbs_${PBS_JOBID:-$$}"
+mkdir -p "${SHARED_RUN_DIR}"
+
+# Head-node isolated AutoLEI settings on local $PBS_JOBFS
+HEAD_JOBFS="${PBS_JOBFS:-/tmp}/autolei_head_$$"
+mkdir -p "${HEAD_JOBFS}/config" "${HEAD_JOBFS}/data" "${HEAD_JOBFS}/singularity_cache"
+export SINGULARITY_CACHEDIR="${HEAD_JOBFS}/singularity_cache"
+
+cleanup_all() {
+  rm -rf "${SHARED_RUN_DIR}" "${HEAD_JOBFS}"
+}
+trap cleanup_all EXIT
+trap 'cleanup_all; exit 143' TERM
+trap 'cleanup_all; exit 130' INT
+
+export AUTOLEI_CONFIG_HOME="${HEAD_JOBFS}/config"
+export AUTOLEI_DATA_HOME="${HEAD_JOBFS}/data"
+export AUTOLEI_SETTINGS="${HEAD_JOBFS}/setting.ini"
+
+cat &gt; "${AUTOLEI_SETTINGS}" &lt;&lt;EOF
+[General]
+window_scaling = False
+multi-process = True
+max_core = ${HEAD_CORES}
+path_filter = ${PATH_FILTER}
+
+[XDSInput]
+max_core = ${XDS_PROCS_PER_JOB}
+max_job = ${XDS_MAX_JOB}
+use_relative_path = True
+
+[XDSRunner]
+use_short_path = True
+engine_hkl_analysis = SU
+rerun_failed = False
+rerun_strategy = basic
+
+[Cluster]
+cell_cluster_distance = ${PHASE_CUTOFF}
+EOF
+
+HEAD_BIND="/scratch,/g/data,${PBS_JOBFS:-${HEAD_JOBFS}}"
+if [[ "${USE_IOINTENSIVE}" == "true" &amp;&amp; ! -d "/iointensive" ]]; then
+  echo "WARNING: USE_IOINTENSIVE=true but /iointensive is not mounted; falling back to \$PBS_JOBFS. Did you uncomment '#PBS -l iointensive=1'?" &gt;&amp;2
+fi
+if [[ "${USE_IOINTENSIVE}" == "true" &amp;&amp; -d "/iointensive" ]]; then
+  HEAD_BIND="${HEAD_BIND},/iointensive"
+fi
+
+run_head() {
+  if [[ "${USE_SINGULARITY}" == "true" ]]; then
+    singularity exec \
+      --bind "${HEAD_BIND}" \
+      --env "QT_QPA_PLATFORM=offscreen" \
+      --env "MPLBACKEND=Agg" \
+      --env "OMP_NUM_THREADS=${HEAD_CORES}" \
+      --env "OPENBLAS_NUM_THREADS=1" \
+      --env "MKL_NUM_THREADS=1" \
+      --env "AUTOLEI_CONFIG_HOME=${AUTOLEI_CONFIG_HOME}" \
+      --env "AUTOLEI_DATA_HOME=${AUTOLEI_DATA_HOME}" \
+      --env "AUTOLEI_SETTINGS=${AUTOLEI_SETTINGS}" \
+      --env "PREPEND_PATH=${XDS_BIN_DIR}" \
+      "${SIF_IMAGE}" "$@"
+  else
+    OMP_NUM_THREADS="${HEAD_CORES}" "$@"
+  fi
+}
+
+sh_quote() {
+  local s="$1"
+  local sq="'"
+  local rep="'\\''"
+  printf "'%s'" "${s//"$sq"/$rep}"
+}
+
+PF_FLAG=()
+PF_PY="False"
+if [[ "${PATH_FILTER}" == "true" ]]; then
+  PF_FLAG+=(--path-filter)
+  PF_PY="True"
+fi
+
+echo "=================================================================="
+echo "AutoLEI All-in-One Gadi Job"
+echo "  Job ID          : ${PBS_JOBID:-local}"
+echo "  Queue           : ${QUEUE_NAME} (${CORES_PER_NODE} cores/node, ${CORES_PER_NUMA}/NUMA)"
+echo "  Total CPUs      : ${TOTAL_CPUS}"
+echo "  Project Dir     : ${PROJECT_DIR}"
+echo "  Parallel Mode   : ${PARALLEL_MODE} (enabled=${RUN_PARALLEL_STAGE}, ${NCORES_PER_TASK} cores/dataset)"
+echo "  JOBFS / IOInt   : ${PBS_JOBFS:-/tmp} (iointensive=${USE_IOINTENSIVE}, fast_stage=${USE_FAST_STAGE})"
+echo "=================================================================="
+
+# Preflight external tool check (fails fast if required xds_par is missing)
+run_head autolei-doctor
+
+# ==============================================================================
+# STAGE 0 (Optional): Raw Image Conversion &amp; XDS.INP Generation
+# ==============================================================================
+if [[ "${RUN_CONVERT}" == "true" ]]; then
+  echo "[Stage 0] Converting raw ${CONVERT_FORMAT} files under ${PROJECT_DIR} ..."
+  run_head autolei-process --json convert "${PROJECT_DIR}" "${CONVERT_FORMAT}" ${PF_FLAG[@]+"${PF_FLAG[@]}"} \
+    &gt; "${PROJECT_DIR}/convert_${CONVERT_FORMAT}_result.json"
+fi
+
+if [[ "${RUN_XDS_GENERATE}" == "true" ]]; then
+  if [[ ! -f "${SETTINGS_TXT}" ]]; then
+    echo "ERROR: RUN_XDS_GENERATE=true but SETTINGS_TXT not found: ${SETTINGS_TXT}" &gt;&amp;2
+    exit 1
+  fi
+  echo "[Stage 0] Generating XDS.INP files from ${SETTINGS_TXT} ..."
+  run_head autolei-process --json xds-generate "${PROJECT_DIR}" \
+    --settings "${SETTINGS_TXT}" ${PF_FLAG[@]+"${PF_FLAG[@]}"} \
+    &gt; "${PROJECT_DIR}/xds_generate_result.json"
+fi
+
+# ==============================================================================
+# OPTIONAL CELLCORR: Apply Space Group &amp; Unit Cell to All XDS.INP Files
+# ==============================================================================
+if [[ "${RUN_CELL_CORR}" == "true" ]]; then
+  if [[ -z "${CELL_SG_NUMBER}" || -z "${CELL_CONSTANTS}" ]]; then
+    echo "ERROR: RUN_CELL_CORR=true requires CELL_SG_NUMBER and CELL_CONSTANTS." &gt;&amp;2
+    exit 1
+  fi
+  echo "[CellCorr] Applying SG=${CELL_SG_NUMBER}, Cell=(${CELL_CONSTANTS}) ..."
+  run_head python3 - "${PROJECT_DIR}" "${CELL_SG_NUMBER}" "${CELL_CONSTANTS}" "${PF_PY}" &lt;&lt;'PYEOF'
+import sys
+from autolei.workflows import XDSBatchWorkflow
+project_dir, sg_num, cell_str, pf_s = sys.argv[1:5]
+wf = XDSBatchWorkflow(path_filter=(pf_s == "True"))
+cell_file = wf.write_cell_information(project_dir, sg_num, cell_str)
+print("Wrote:", cell_file)
+updated = wf.apply_cell_information(project_dir)
+print(f"Applied cell correction to {len(updated)} XDS.INP file(s).")
+PYEOF
+fi
+
+# ==============================================================================
+# STAGE 1: Multi-Node Hybrid OpenMPI (nci-parallel) + OpenMP Parallel Processing
+# ==============================================================================
+if [[ "${RUN_PARALLEL_STAGE}" == "true" ]]; then
+  # 1a. Emit shared runtime env &amp; worker script on /scratch so all nodes can execute it
+  RUNTIME_ENV="${SHARED_RUN_DIR}/runtime.env"
+  WORKER_SH="${SHARED_RUN_DIR}/worker.sh"
+  TASKS_FILE="${SHARED_RUN_DIR}/tasks.txt"
+
+  cat &gt; "${RUNTIME_ENV}" &lt;&lt;EOF
+PROJECT_DIR=$(sh_quote "${PROJECT_DIR}")
+LOG_DIR=$(sh_quote "${LOG_DIR}")
+USE_SINGULARITY=$(sh_quote "${USE_SINGULARITY}")
+AUTOLEI_VENV=$(sh_quote "${AUTOLEI_VENV}")
+SIF_IMAGE=$(sh_quote "${SIF_IMAGE}")
+XDS_BIN_DIR=$(sh_quote "${XDS_BIN_DIR}")
+NCORES_PER_TASK=${NCORES_PER_TASK}
+XDS_MAX_JOB=${XDS_MAX_JOB}
+XDS_PROCS_PER_JOB=${XDS_PROCS_PER_JOB}
+SYNC_XDS_THREADS=$(sh_quote "${SYNC_XDS_THREADS}")
+CONTINUE_ON_DATASET_FAILURE=$(sh_quote "${CONTINUE_ON_DATASET_FAILURE}")
+PATH_FILTER=$(sh_quote "${PATH_FILTER}")
+USE_FAST_STAGE=$(sh_quote "${USE_FAST_STAGE}")
+USE_IOINTENSIVE=$(sh_quote "${USE_IOINTENSIVE}")
+PARALLEL_MODE=$(sh_quote "${PARALLEL_MODE}")
+USE_CELL_MODE=$(sh_quote "${USE_CELL_MODE}")
+PHASE_CUTOFF=$(sh_quote "${PHASE_CUTOFF}")
+REFINE_DIVERGENCE=$(sh_quote "${REFINE_DIVERGENCE}")
+REFINE_SCALE=$(sh_quote "${REFINE_SCALE}")
+REFINE_GEOMETRY=$(sh_quote "${REFINE_GEOMETRY}")
+REFINE_BEAM_CENTRE=$(sh_quote "${REFINE_BEAM_CENTRE}")
+REFINE_INDEX=$(sh_quote "${REFINE_INDEX}")
+REFINE_RESOLUTION=$(sh_quote "${REFINE_RESOLUTION}")
+EOF
+
+  cat &gt; "${WORKER_SH}" &lt;&lt;'WORKER_EOF'
+#!/bin/bash
+set -euo pipefail
+
+DATASET_DIR="$1"
+RUNTIME_ENV="$2"
+source "${RUNTIME_ENV}"
+
+export QT_QPA_PLATFORM=offscreen
+export MPLBACKEND=Agg
+export OMP_NUM_THREADS="${XDS_PROCS_PER_JOB}"
+export OPENBLAS_NUM_THREADS=1
+export MKL_NUM_THREADS=1
+if [[ "${USE_SINGULARITY}" != "true" &amp;&amp; -d "${AUTOLEI_VENV}/bin" ]]; then
+  export PATH="${AUTOLEI_VENV}/bin:${PATH}"
+fi
+export PATH="${XDS_BIN_DIR}:${PATH}"
+
+RANK_ID="${OMPI_COMM_WORLD_RANK:-$$}"
+if [[ "${USE_IOINTENSIVE}" == "true" &amp;&amp; -d "/iointensive" ]]; then
+  FAST_BASE="/iointensive/autolei_${PBS_JOBID:-local}"
+  mkdir -p "${FAST_BASE}"
+else
+  FAST_BASE="${PBS_JOBFS:-/tmp}"
+fi
+
+RANK_TMP="${FAST_BASE}/rank_${RANK_ID}_$$"
+mkdir -p "${RANK_TMP}/config" "${RANK_TMP}/data" "${RANK_TMP}/singularity_cache"
+export SINGULARITY_CACHEDIR="${RANK_TMP}/singularity_cache"
+FAIL_SHARD="${LOG_DIR}/failed_${PBS_JOBID:-local}_r${RANK_ID}.tsv"
+cleanup_rank() { rm -rf "${RANK_TMP}"; }
+on_signal() {
+  local sig_rc="$1"
+  mkdir -p "${LOG_DIR}" 2&gt;/dev/null || true
+  printf '%s\trc=%d\tmode=%s\n' "${DATASET_DIR}" "${sig_rc}" "${PARALLEL_MODE}" &gt;&gt; "${FAIL_SHARD}" 2&gt;/dev/null || true
+  cleanup_rank
+  exit "${sig_rc}"
+}
+trap cleanup_rank EXIT
+trap 'on_signal 143' TERM
+trap 'on_signal 130' INT
+
+export AUTOLEI_CONFIG_HOME="${RANK_TMP}/config"
+export AUTOLEI_DATA_HOME="${RANK_TMP}/data"
+export AUTOLEI_SETTINGS="${RANK_TMP}/setting.ini"
+
+cat &gt; "${AUTOLEI_SETTINGS}" &lt;&lt;EOF
+[General]
+window_scaling = False
+multi-process = True
+max_core = ${NCORES_PER_TASK}
+path_filter = ${PATH_FILTER}
+
+[XDSInput]
+max_core = ${XDS_PROCS_PER_JOB}
+max_job = ${XDS_MAX_JOB}
+use_relative_path = True
+
+[XDSRunner]
+use_short_path = True
+engine_hkl_analysis = SU
+rerun_failed = False
+rerun_strategy = basic
+
+[Cluster]
+cell_cluster_distance = ${PHASE_CUTOFF}
+EOF
+
+BIND_PATHS="/scratch,/g/data,${FAST_BASE}"
+if [[ -n "${PBS_JOBFS:-}" &amp;&amp; "${FAST_BASE}" != "${PBS_JOBFS}" ]]; then
+  BIND_PATHS="${BIND_PATHS},${PBS_JOBFS}"
+fi
+
+run_exec() {
+  if [[ "${USE_SINGULARITY}" == "true" ]]; then
+    singularity exec \
+      --bind "${BIND_PATHS}" \
+      --env "QT_QPA_PLATFORM=offscreen" \
+      --env "MPLBACKEND=Agg" \
+      --env "OMP_NUM_THREADS=${XDS_PROCS_PER_JOB}" \
+      --env "OPENBLAS_NUM_THREADS=1" \
+      --env "MKL_NUM_THREADS=1" \
+      --env "AUTOLEI_CONFIG_HOME=${AUTOLEI_CONFIG_HOME}" \
+      --env "AUTOLEI_DATA_HOME=${AUTOLEI_DATA_HOME}" \
+      --env "AUTOLEI_SETTINGS=${AUTOLEI_SETTINGS}" \
+      --env "PREPEND_PATH=${XDS_BIN_DIR}" \
+      "${SIF_IMAGE}" "$@"
+  else
+    "$@"
+  fi
+}
+
+sync_xds_threads() {
+  local target_dir="$1"
+  [[ "${SYNC_XDS_THREADS}" == "true" ]] || return 0
+  run_exec python3 - "${target_dir}" "${XDS_MAX_JOB}" "${XDS_PROCS_PER_JOB}" &lt;&lt;'PYEOF'
+import re, sys
+from pathlib import Path
+from autolei.core.xds_document import atomic_write_xds_document, read_xds_text, replace_value
+
+target_dir, max_jobs, max_procs = sys.argv[1:4]
+xds_inp = Path(target_dir) / "XDS.INP"
+if not xds_inp.is_file():
+    raise SystemExit(0)
+
+text = read_xds_text(xds_inp, encoding="utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
+norm_re = re.compile(r"\b(MAXIMUM_NUMBER_OF_(?:JOBS|PROCESSORS))\s*=", re.IGNORECASE)
+lines = [norm_re.sub(r"\1=", ln) for ln in text.splitlines(True)]
+lines = replace_value(lines, "MAXIMUM_NUMBER_OF_JOBS", [max_jobs])
+lines = replace_value(lines, "MAXIMUM_NUMBER_OF_PROCESSORS", [max_procs])
+atomic_write_xds_document(xds_inp, lines, encoding="utf-8", errors="replace")
+PYEOF
+}
+
+run_dataset_mode() {
+  local target_dir="$1"
+  sync_xds_threads "${target_dir}"
+
+  case "${PARALLEL_MODE}" in
+    geometry)
+      run_exec autolei-process --json geometry "${target_dir}" \
+        &gt; "${target_dir}/autolei_geometry.json"
+      ;;
+    refine)
+      run_exec python3 - "${target_dir}" "${REFINE_DIVERGENCE}" "${REFINE_SCALE}" "${REFINE_GEOMETRY}" "${REFINE_BEAM_CENTRE}" "${REFINE_INDEX}" "${REFINE_RESOLUTION}" &lt;&lt;'PYEOF'
+import json, os, sys
+from autolei.src.xds_refine import refine_file
+
+target_dir, div_s, scale_s, geo_s, bc_s, idx_s, reso_s = sys.argv[1:8]
+def parse_bool(v): return str(v).strip().lower() in ("1", "true", "yes")
+def parse_opt_float(v):
+    s = str(v).strip().lower()
+    return False if s in ("", "false", "none", "0") else float(s)
+def parse_opt_reso(v):
+    s = str(v).strip()
+    if s.lower() in ("", "false", "none"):
+        return False
+    parts = s.split()
+    if len(parts) != 2:
+        raise SystemExit(f"ERROR: REFINE_RESOLUTION must be two bounds 'low high' (e.g., '20 0.8'), got: {s!r}")
+    return f"{float(parts[0]):g} {float(parts[1]):g}"
+
+xds_inp = os.path.join(target_dir, "XDS.INP")
+
+params = {
+    "divergence": parse_bool(div_s),
+    "scale": parse_opt_float(scale_s),
+    "geometry": parse_bool(geo_s),
+    "beam_centre": parse_bool(bc_s),
+    "index": parse_opt_float(idx_s),
+    "resolution": parse_opt_reso(reso_s),
+}
+reasons = []
+ok = refine_file(xds_inp, params, failure_reasons=reasons)
+with open(os.path.join(target_dir, "autolei_refine_prep.json"), "w", encoding="utf-8") as fh:
+    json.dump({"ok": ok, "params": params, "reasons": reasons}, fh, indent=2)
+if not ok:
+    sys.stderr.write(f"Refine skipped/failed for {target_dir}: {reasons}\n")
+    sys.exit(1)
+PYEOF
+      sync_xds_threads "${target_dir}"
+      run_exec autolei-process --json xds-run "${target_dir}" --no-excel --cell \
+        &gt; "${target_dir}/autolei_run.json"
+      ;;
+    xds)
+      local cell_flag=()
+      if [[ "${USE_CELL_MODE}" == "true" ]]; then
+        cell_flag+=(--cell)
+      fi
+      run_exec autolei-process --json xds-run "${target_dir}" --no-excel ${cell_flag[@]+"${cell_flag[@]}"} \
+        &gt; "${target_dir}/autolei_run.json"
+      ;;
+    *)
+      echo "ERROR: Invalid PARALLEL_MODE '${PARALLEL_MODE}'. Expected 'xds', 'geometry', or 'refine'." &gt;&amp;2
+      return 2
+      ;;
+  esac
+}
+
+sync_stage_back() {
+  local stage_xds="$1"
+  local dest_xds="$2"
+  rsync -a --exclude='*.img' --exclude='*.IMG' --exclude='.autolei-writer.lock' "${stage_xds}/" "${dest_xds}/"
+  local artifact
+  for artifact in XDS_ASCII.HKL CORRECT.LP STATISTICS.JSON GXPARM.XDS XPARM.XDS INTEGRATE.HKL INTEGRATE.LP SPOT.XDS IDXREF.LP INIT.LP DEFPIX.LP XYCORR.LP COLSPOT.LP; do
+    if [[ ! -e "${stage_xds}/${artifact}" &amp;&amp; -e "${dest_xds}/${artifact}" ]]; then
+      rm -f "${dest_xds}/${artifact}"
+    fi
+  done
+}
+
+echo "[Rank ${RANK_ID} @ $(hostname)] Starting (${PARALLEL_MODE}, jobs=${XDS_MAX_JOB}x${XDS_PROCS_PER_JOB}t): ${DATASET_DIR}"
+START_TS="$(date +%s)"
+RC=0
+
+if [[ "${USE_FAST_STAGE}" == "true" ]]; then
+  XDS_INP_FILE="${DATASET_DIR}/XDS.INP"
+  REL_IMG_DIR=""
+  if [[ -f "${XDS_INP_FILE}" ]]; then
+    REL_IMG_DIR="$(run_exec python3 - "${XDS_INP_FILE}" &lt;&lt;'PYEOF'
+import os, re, sys
+from pathlib import Path
+text = Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace")
+for line in text.splitlines():
+    stripped = line.lstrip()
+    if stripped.startswith("!"):
+        continue
+    m = re.match(r"^NAME_TEMPLATE_OF_DATA_FRAMES\s*=\s*([^!\r\n]+)", stripped, re.IGNORECASE)
+    if m:
+        val = m.group(1).strip().split()[0]
+        d = os.path.normpath(os.path.dirname(val))
+        if d.startswith(".."):
+            print(d)
+        break
+PYEOF
+    )"
+  fi
+
+  if [[ -n "${REL_IMG_DIR}" ]]; then
+    HOPS=0
+    tmp_rel="${REL_IMG_DIR}"
+    while [[ "${tmp_rel}" == ".." || "${tmp_rel}" == ../* ]]; do
+      HOPS=$((HOPS + 1))
+      if [[ "${tmp_rel}" == ".." ]]; then
+        tmp_rel=""
+      else
+        tmp_rel="${tmp_rel#../}"
+      fi
+    done
+    STAGE_XDS="${RANK_TMP}/stage"
+    for ((h = 1; h &lt;= HOPS; h++)); do
+      STAGE_XDS="${STAGE_XDS}/d${h}"
+    done
+    STAGE_XDS="${STAGE_XDS}/$(basename "${DATASET_DIR}")"
+    mkdir -p "${STAGE_XDS}"
+
+    SRC_IMG_DIR="$(cd "${DATASET_DIR}" &amp;&amp; cd "${REL_IMG_DIR}" 2&gt;/dev/null &amp;&amp; pwd || true)"
+    if [[ -n "${SRC_IMG_DIR}" &amp;&amp; -d "${SRC_IMG_DIR}" ]]; then
+      STAGE_IMG_DIR="$(cd "${STAGE_XDS}" &amp;&amp; mkdir -p "${REL_IMG_DIR}" &amp;&amp; cd "${REL_IMG_DIR}" &amp;&amp; pwd)"
+      rsync -a --exclude='*/' "${SRC_IMG_DIR}/" "${STAGE_IMG_DIR}/"
+    fi
+    rsync -a "${DATASET_DIR}/" "${STAGE_XDS}/"
+    set +e
+    run_dataset_mode "${STAGE_XDS}"
+    RC=$?
+    set -e
+    sync_stage_back "${STAGE_XDS}" "${DATASET_DIR}"
+  else
+    STAGE_DIR="${RANK_TMP}/dataset"
+    mkdir -p "${STAGE_DIR}"
+    rsync -a "${DATASET_DIR}/" "${STAGE_DIR}/"
+    set +e
+    run_dataset_mode "${STAGE_DIR}"
+    RC=$?
+    set -e
+    sync_stage_back "${STAGE_DIR}" "${DATASET_DIR}"
+  fi
+else
+  set +e
+  run_dataset_mode "${DATASET_DIR}"
+  RC=$?
+  set -e
+fi
+
+END_TS="$(date +%s)"
+if [[ "${RC}" -ne 0 ]]; then
+  echo "[Rank ${RANK_ID} @ $(hostname)] FAILED (rc=${RC}) ${DATASET_DIR} in $((END_TS - START_TS))s" &gt;&amp;2
+  mkdir -p "${LOG_DIR}"
+  printf '%s\trc=%d\tmode=%s\n' "${DATASET_DIR}" "${RC}" "${PARALLEL_MODE}" &gt;&gt; "${FAIL_SHARD}"
+  if [[ "${CONTINUE_ON_DATASET_FAILURE}" == "true" ]]; then
+    exit 0
+  fi
+  exit "${RC}"
+fi
+
+echo "[Rank ${RANK_ID} @ $(hostname)] Finished ${DATASET_DIR} in $((END_TS - START_TS))s"
+WORKER_EOF
+  chmod +x "${WORKER_SH}"
+
+  # 1b. Discover all XDS.INP datasets &amp; write POSIX-quoted tasks.txt (rejecting nested XDS.INP parents)
+  DISCOVERED_DIRS=()
+  while IFS= read -r -d '' xds_inp; do
+    ds_dir="$(dirname "${xds_inp}")"
+    if [[ -f "${ds_dir}/.autolei-correct-comparison" ]]; then
+      continue
+    fi
+    if [[ "${PATH_FILTER}" == "true" &amp;&amp; "${ds_dir}" != "${PROJECT_DIR}" ]]; then
+      rel="${ds_dir#"${PROJECT_DIR}"/}"
+      if [[ "${rel}" == .* || "${rel}" == */.* || "${rel}" == *!* ]]; then
+        continue
+      fi
+    fi
+    DISCOVERED_DIRS+=("${ds_dir}")
+  done &lt; &lt;(
+    find "${PROJECT_DIR}" \
+      \( -name ".autolei-trash" -o -name ".autolei-backups" -o -name ".autolei_pbs_*" -o -name "merge_old*" \) -prune -o \
+      -type f -name "XDS.INP" -print0 \
+    | sort -z -V
+  )
+
+  : &gt; "${TASKS_FILE}"
+  NUM_DATASETS=0
+  for ds_dir in ${DISCOVERED_DIRS[@]+"${DISCOVERED_DIRS[@]}"}; do
+    is_parent=false
+    for other_dir in ${DISCOVERED_DIRS[@]+"${DISCOVERED_DIRS[@]}"}; do
+      if [[ "${other_dir}" == "${ds_dir}/"* ]]; then
+        is_parent=true
+        echo "WARNING: Skipping parent directory with nested XDS.INP children to prevent lock collisions: ${ds_dir}" &gt;&amp;2
+        break
+      fi
+    done
+    if [[ "${is_parent}" == "true" ]]; then
+      continue
+    fi
+    printf '%s %s %s\n' "$(sh_quote "${WORKER_SH}")" "$(sh_quote "${ds_dir}")" "$(sh_quote "${RUNTIME_ENV}")" &gt;&gt; "${TASKS_FILE}"
+    NUM_DATASETS=$((NUM_DATASETS + 1))
+  done
+
+  if [[ "${NUM_DATASETS}" -eq 0 ]]; then
+    echo "ERROR: No XDS.INP files found under ${PROJECT_DIR}." &gt;&amp;2
+    exit 1
+  fi
+
+  # 1c. Compute NUMA-aligned OpenMPI mapping and launch nci-parallel (or direct loop if NTASKS=1)
+  NTASKS=$(( TOTAL_CPUS / NCORES_PER_TASK ))
+  if (( NCORES_PER_TASK &lt;= CORES_PER_NUMA &amp;&amp; CORES_PER_NUMA % NCORES_PER_TASK == 0 )); then
+    PPR_NUMA=$(( CORES_PER_NUMA / NCORES_PER_TASK ))
+    MAP_BY="ppr:${PPR_NUMA}:NUMA:PE=${NCORES_PER_TASK}"
+  else
+    PPR_NODE=$(( HEAD_CORES / NCORES_PER_TASK ))
+    if (( PPR_NODE &lt; 1 )); then
+      PPR_NODE=1
+    fi
+    MAP_BY="ppr:${PPR_NODE}:node:PE=${NCORES_PER_TASK}"
+  fi
+
+  echo "[Stage 1] Dispatching ${NUM_DATASETS} dataset(s) across ${NTASKS} worker(s) (--map-by ${MAP_BY}) ..."
+  if (( NTASKS &gt; NUM_DATASETS )); then
+    echo "WARNING: Requested ${NTASKS} workers for only ${NUM_DATASETS} dataset(s); some cores will sit idle." &gt;&amp;2
+  fi
+
+  if (( NTASKS == 1 )); then
+    echo "Single-worker allocation (NTASKS=1): executing tasks sequentially without nci-parallel ..."
+    while IFS= read -r task_cmd || [[ -n "${task_cmd}" ]]; do
+      [[ -z "${task_cmd}" ]] &amp;&amp; continue
+      timeout --signal=TERM --kill-after=30 "${TASK_TIMEOUT_SEC}" bash -c "${task_cmd}"
+    done &lt; "${TASKS_FILE}"
+  else
+    MPI_ENV_FLAGS=(-x PATH)
+    if [[ -n "${LD_LIBRARY_PATH:-}" ]]; then
+      MPI_ENV_FLAGS+=(-x LD_LIBRARY_PATH)
+    fi
+    if [[ -n "${VIRTUAL_ENV:-}" ]]; then
+      MPI_ENV_FLAGS+=(-x VIRTUAL_ENV)
+    fi
+    mpirun -np "${NTASKS}" \
+      "${MPI_ENV_FLAGS[@]}" \
+      --map-by "${MAP_BY}" \
+      --bind-to core \
+      nci-parallel \
+        --input-file "${TASKS_FILE}" \
+        --timeout "${TASK_TIMEOUT_SEC}"
+  fi
+
+  FAIL_LOG="${LOG_DIR}/failed_datasets_${PBS_JOBID:-local}.tsv"
+  shopt -s nullglob
+  SHARDS=("${LOG_DIR}/failed_${PBS_JOBID:-local}_r"*.tsv)
+  shopt -u nullglob
+  if (( ${#SHARDS[@]} &gt; 0 )); then
+    cat "${SHARDS[@]}" | sort -u &gt; "${FAIL_LOG}"
+    rm -f "${SHARDS[@]}"
+  fi
+  if [[ -s "${FAIL_LOG}" ]]; then
+    FAIL_COUNT="$(wc -l &lt; "${FAIL_LOG}")"
+    echo "WARNING: ${FAIL_COUNT}/${NUM_DATASETS} dataset(s) failed; see ${FAIL_LOG}" &gt;&amp;2
+    if (( FAIL_COUNT &gt;= NUM_DATASETS )); then
+      echo "ERROR: All ${NUM_DATASETS} dataset(s) failed; stopping before post-processing." &gt;&amp;2
+      exit 1
+    fi
+  fi
+
+  # Clean up ephemeral shared folder before Stage 2 runs
+  rm -rf "${SHARED_RUN_DIR}"
+fi
+
+# ==============================================================================
+# STAGE 2: Aggregation, Phase Analysis, Auto-Picker, Cluster, Merge &amp; SHELX
+# ==============================================================================
+USE_CELL_PY="False"
+if [[ "${USE_CELL_MODE}" == "true" || "${PARALLEL_MODE}" == "refine" ]]; then
+  USE_CELL_PY="True"
+fi
+
+if [[ "${RUN_REFRESH_EXCEL}" == "true" ]]; then
+  echo "[Stage 2] Refreshing aggregated Excel statistics ..."
+  run_head python3 - "${PROJECT_DIR}" "${USE_CELL_PY}" "${PF_PY}" &lt;&lt;'PYEOF'
+import sys
+from autolei.workflows import XDSBatchWorkflow
+project_dir, use_cell_s, pf_s = sys.argv[1:4]
+wf = XDSBatchWorkflow(path_filter=(pf_s == "True"))
+out = wf.refresh_results(project_dir, use_cell=(use_cell_s == "True"))
+print("Updated workbook:", out)
+PYEOF
+fi
+
+if [[ "${RUN_PHASE_ANALYSE}" == "true" ]]; then
+  echo "[Stage 2] Running phase-analyse (cutoff=${PHASE_CUTOFF}) ..."
+  PHASE_OUT="${PROJECT_DIR}/phase_reports"
+  mkdir -p "${PHASE_OUT}"
+  PHASE_FLAGS=()
+  if [[ "${PATH_FILTER}" == "true" ]]; then
+    PHASE_FLAGS+=(--path-filter)
+  fi
+  if [[ "${PHASE_COMPARE_CORRECT}" == "true" ]]; then
+    CORRECT_TRIALS_DIR="$(dirname "${PROJECT_DIR}")/$(basename "${PROJECT_DIR}")_correct_trials"
+    mkdir -p "${CORRECT_TRIALS_DIR}"
+    PHASE_FLAGS+=(--compare-correct --correct-dir "${CORRECT_TRIALS_DIR}")
+  fi
+  set +e
+  run_head autolei-process phase-analyse "${PROJECT_DIR}" \
+    --cutoff "${PHASE_CUTOFF}" \
+    --output-dir "${PHASE_OUT}" \
+    --json \
+    ${PHASE_FLAGS[@]+"${PHASE_FLAGS[@]}"} \
+    &gt; "${PHASE_OUT}/phase_stdout.json"
+  PHASE_RC=$?
+  set -e
+  if [[ "${PHASE_RC}" -eq 1 &amp;&amp; "${CONTINUE_ON_DATASET_FAILURE}" == "true" ]]; then
+    echo "WARNING: phase-analyse reported PARTIAL status (rc=1); continuing because CONTINUE_ON_DATASET_FAILURE=true." &gt;&amp;2
+  elif [[ "${PHASE_RC}" -ne 0 ]]; then
+    echo "ERROR: phase-analyse failed (rc=${PHASE_RC}). See ${PHASE_OUT}/phase_stdout.json." &gt;&amp;2
+    exit "${PHASE_RC}"
+  fi
+fi
+
+if [[ "${AUTO_FILTER_PICKER}" == "true" ]]; then
+  echo "[Stage 2] Auto-filtering workbook into xdspicker.xlsx ..."
+  run_head python3 - "${PROJECT_DIR}" "${USE_CELL_PY}" "${PICKER_MIN_ISA}" "${PICKER_MIN_CC12}" "${PICKER_MIN_COMPLETENESS}" "${PICKER_SG}" &lt;&lt;'PYEOF'
+import os, shutil, sys
+import pandas as pd
+
+project_dir, use_cell_s, min_isa_s, min_cc12_s, min_comp_s, target_sg = sys.argv[1:7]
+src_name = "xdsrunner2.xlsx" if use_cell_s == "True" else "xdsrunner.xlsx"
+src_path = os.path.join(project_dir, src_name)
+if not os.path.isfile(src_path):
+    src_path = os.path.join(project_dir, "xdsrunner.xlsx")
+if not os.path.isfile(src_path):
+    raise SystemExit(f"ERROR: Workbook not found: {src_path}")
+
+df = pd.read_excel(src_path, engine="openpyxl").dropna(how="all")
+if "Path" not in df.columns:
+    raise SystemExit(f"ERROR: {src_path} is missing 'Path' column.")
+
+mask = df["Path"].notna() &amp; (df["Path"].astype(str).str.strip() != "")
+
+def apply_min(cur_mask, col_candidates, threshold_str):
+    s = str(threshold_str or "").strip().lower()
+    if s in ("", "0", "false", "none"):
+        return cur_mask
+    val = float(s)
+    if val &lt;= 0:
+        return cur_mask
+    for col in col_candidates:
+        if col in df.columns:
+            num = pd.to_numeric(df[col], errors="coerce")
+            return cur_mask &amp; num.notna() &amp; (num &gt;= val)
+    return cur_mask
+
+mask = apply_min(mask, ["ISa", "Isa", "ISA"], min_isa_s)
+mask = apply_min(mask, ["CC1/2", "CC12", "CC_1/2"], min_cc12_s)
+mask = apply_min(mask, ["Completeness", "Compl.", "Comp."], min_comp_s)
+
+if target_sg.strip():
+    for col in ("Space group", "SG"):
+        if col in df.columns:
+            sg_series = df[col].astype(str).str.strip().str.replace(r"\.0$", "", regex=True)
+            mask = mask &amp; (sg_series == target_sg.strip())
+            break
+
+picked = df[mask].copy()
+if len(picked) &lt; 2:
+    raise SystemExit(
+        f"ERROR: Auto-filter selected only {len(picked)}/{len(df)} dataset(s). "
+        "At least 2 datasets are required for merge/cluster."
+    )
+
+out_path = os.path.join(project_dir, "xdspicker.xlsx")
+if os.path.isfile(out_path):
+    shutil.copy2(out_path, out_path + ".bak")
+tmp_path = out_path + ".tmp.xlsx"
+picked.to_excel(tmp_path, index=False, engine="openpyxl")
+os.replace(tmp_path, out_path)
+print(f"Auto-filtered {len(picked)}/{len(df)} datasets from {os.path.basename(src_path)} -&gt; {out_path}")
+PYEOF
+fi
+
+if [[ "${RUN_MERGE}" == "true" ]]; then
+  echo "[Stage 2] Running merge (folder=${MERGE_FOLDER}) ..."
+  MERGE_FLAGS=(--folder "${MERGE_FOLDER}")
+  if [[ "${MERGE_ACCEPT_WARNINGS}" == "true" ]]; then
+    MERGE_FLAGS+=(--accept-warnings)
+  fi
+  run_head autolei-process --json merge "${PROJECT_DIR}" "${MERGE_FLAGS[@]}" \
+    &gt; "${PROJECT_DIR}/merge_result.json"
+fi
+
+if [[ "${RUN_CLUSTER}" == "true" ]]; then
+  if [[ "${MERGE_FOLDER}" != "merge" ]]; then
+    echo "WARNING: AutoLEI 'cluster' reads '${PROJECT_DIR}/merge/XSCALE.LP', but MERGE_FOLDER='${MERGE_FOLDER}'." &gt;&amp;2
+  fi
+  echo "[Stage 2] Running cluster (distance=${CLUSTER_DISTANCE}) ..."
+  run_head autolei-process --json cluster "${PROJECT_DIR}" "${CLUSTER_DISTANCE}" \
+    &gt; "${PROJECT_DIR}/cluster_result.json"
+fi
+
+if [[ "${RUN_SHELX}" == "true" ]]; then
+  if [[ ! -d "${PROJECT_DIR}/${MERGE_FOLDER}" ]]; then
+    echo "ERROR: RUN_SHELX=true but merged folder does not exist: ${PROJECT_DIR}/${MERGE_FOLDER}. Run merge first." &gt;&amp;2
+    exit 1
+  fi
+  echo "[Stage 2] Running SHELX export ..."
+  run_head autolei-process --json shelx "${PROJECT_DIR}" --folder "${MERGE_FOLDER}" \
+    &gt; "${PROJECT_DIR}/shelx_result.json"
+fi
+
+if [[ "${RUN_SHELXT}" == "true" ]]; then
+  if [[ ! -d "${PROJECT_DIR}/${MERGE_FOLDER}" ]]; then
+    echo "ERROR: RUN_SHELXT=true but merged folder does not exist: ${PROJECT_DIR}/${MERGE_FOLDER}." &gt;&amp;2
+    exit 1
+  fi
+  echo "[Stage 2] Running SHELXT on ${PROJECT_DIR}/${MERGE_FOLDER} ..."
+  run_head python3 - "${PROJECT_DIR}/${MERGE_FOLDER}" &lt;&lt;'PYEOF'
+import pathlib, sys
+from autolei.src.external_tools import require_executable, run_external
+
+merge_dir = pathlib.Path(sys.argv[1])
+ins_files = sorted(merge_dir.glob("*.ins"))
+if not ins_files:
+    raise SystemExit(f"ERROR: No .ins file found in {merge_dir} for SHELXT (run with RUN_SHELX=true first).")
+target = next((p for p in ins_files if p.stem.lower() == "autolei"), ins_files[0])
+shelxt_exec = require_executable("shelxt")
+run_external([shelxt_exec, target.stem], cwd=str(merge_dir), check=True)
+print(f"SHELXT completed for {target.name} in {merge_dir}")
+PYEOF
+fi
+
+echo "All-in-One AutoLEI Gadi job completed successfully."</code></pre></div>
+      </div>
+
+      <div class="tab-panel" id="ex-pbs0">
+        <div class="code-wrap"><button class="copy-btn" type="button">Copy</button><pre><code>#!/bin/bash
+# ==============================================================================
+# Stage 0 (PBS Pro on NCI Gadi): Raw Image Conversion (MRC/EMD/NXS -&gt; SMV .img)
+# ==============================================================================
+# Submitted via ./submit_pipeline.sh --with-convert
+#PBS -N autolei_convert
+#PBS -l walltime=02:00:00
+#PBS -l wd
+#PBS -j oe
+
+set -euo pipefail
+
+SCRIPT_DIR="${AUTOLEI_SCRIPT_DIR:-$PBS_O_WORKDIR}"
+# shellcheck source=config.env
+source "${SCRIPT_DIR}/config.env"
+
+PROJECT_DIR="${PROJECT_DIR%/}"
+
+module purge
+if [[ "${USE_SINGULARITY}" == "true" ]]; then
+  module load "${MODULE_SINGULARITY}"
+else
+  module load "${MODULE_PYTHON}"
+  # shellcheck disable=SC1091
+  source "${AUTOLEI_VENV}/bin/activate"
+fi
+
+CONV_CORES="${PBS_NCPUS:-${CONVERT_NCPUS}}"
+export PATH="${XDS_BIN_DIR}:${PATH}"
+export QT_QPA_PLATFORM=offscreen
+export MPLBACKEND=Agg
+export OMP_NUM_THREADS="${CONV_CORES}"
+export OPENBLAS_NUM_THREADS=1
+export MKL_NUM_THREADS=1
+
+if [[ "${CONVERT_USE_IOINTENSIVE}" == "true" &amp;&amp; -d "/iointensive" ]]; then
+  STAGE0_SCRATCH="/iointensive/autolei_s0_${PBS_JOBID:-$$}"
+else
+  STAGE0_SCRATCH="${PBS_JOBFS:-/tmp}/autolei_s0_$$"
+fi
+export TMPDIR="${STAGE0_SCRATCH}/tmp"
+export AUTOLEI_CONFIG_HOME="${STAGE0_SCRATCH}/config"
+export AUTOLEI_DATA_HOME="${STAGE0_SCRATCH}/data"
+export AUTOLEI_SETTINGS="${STAGE0_SCRATCH}/setting.ini"
+export SINGULARITY_CACHEDIR="${STAGE0_SCRATCH}/singularity_cache"
+mkdir -p "${TMPDIR}" "${AUTOLEI_CONFIG_HOME}" "${AUTOLEI_DATA_HOME}" "${SINGULARITY_CACHEDIR}"
+cleanup_s0() { rm -rf "${STAGE0_SCRATCH}"; }
+trap cleanup_s0 EXIT
+trap 'cleanup_s0; exit 143' TERM
+trap 'cleanup_s0; exit 130' INT
+
+XDS_PROCS_PER_JOB=$(( NCORES_PER_TASK / XDS_MAX_JOB ))
+if (( XDS_PROCS_PER_JOB &lt; 1 )); then
+  XDS_PROCS_PER_JOB=1
+fi
+
+cat &gt; "${AUTOLEI_SETTINGS}" &lt;&lt;EOF
+[General]
+window_scaling = False
+multi-process = True
+max_core = ${CONV_CORES}
+path_filter = ${PATH_FILTER}
+
+[XDSInput]
+max_core = ${XDS_PROCS_PER_JOB}
+max_job = ${XDS_MAX_JOB}
+use_relative_path = True
+EOF
+
+BIND_PATHS="/scratch,/g/data"
+if [[ -n "${PBS_JOBFS:-}" ]]; then
+  BIND_PATHS="${BIND_PATHS},${PBS_JOBFS}"
+fi
+if [[ "${CONVERT_USE_IOINTENSIVE}" == "true" &amp;&amp; -d "/iointensive" ]]; then
+  BIND_PATHS="${BIND_PATHS},/iointensive"
+fi
+
+run_cmd() {
+  if [[ "${USE_SINGULARITY}" == "true" ]]; then
+    singularity exec \
+      --bind "${BIND_PATHS}" \
+      --env "QT_QPA_PLATFORM=offscreen" \
+      --env "MPLBACKEND=Agg" \
+      --env "OMP_NUM_THREADS=${CONV_CORES}" \
+      --env "OPENBLAS_NUM_THREADS=1" \
+      --env "MKL_NUM_THREADS=1" \
+      --env "TMPDIR=${TMPDIR}" \
+      --env "AUTOLEI_CONFIG_HOME=${AUTOLEI_CONFIG_HOME}" \
+      --env "AUTOLEI_DATA_HOME=${AUTOLEI_DATA_HOME}" \
+      --env "AUTOLEI_SETTINGS=${AUTOLEI_SETTINGS}" \
+      --env "PREPEND_PATH=${XDS_BIN_DIR}" \
+      "${SIF_IMAGE}" "$@"
+  else
+    "$@"
+  fi
+}
+
+echo "=================================================================="
+echo "AutoLEI Gadi Stage 0: Image Conversion"
+echo "  Job ID      : ${PBS_JOBID}"
+echo "  Project Dir : ${PROJECT_DIR}"
+echo "  Format      : ${CONVERT_FORMAT}"
+echo "  CPUs        : ${PBS_NCPUS}"
+echo "  iointensive : ${CONVERT_USE_IOINTENSIVE}"
+echo "=================================================================="
+
+PF_FLAG=()
+if [[ "${PATH_FILTER}" == "true" ]]; then
+  PF_FLAG+=(--path-filter)
+fi
+
+run_cmd autolei-process --json convert "${PROJECT_DIR}" "${CONVERT_FORMAT}" ${PF_FLAG[@]+"${PF_FLAG[@]}"} \
+  &gt; "${PROJECT_DIR}/convert_${CONVERT_FORMAT}_result.json"
+
+if [[ "${CONVERT_GENERATE_XDS}" == "true" ]]; then
+  if [[ ! -f "${SETTINGS_TXT}" ]]; then
+    echo "ERROR: CONVERT_GENERATE_XDS=true but SETTINGS_TXT not found: ${SETTINGS_TXT}" &gt;&amp;2
+    exit 1
+  fi
+  echo "Generating XDS.INP files from ${SETTINGS_TXT} ..."
+  run_cmd autolei-process --json xds-generate "${PROJECT_DIR}" \
+    --settings "${SETTINGS_TXT}" ${PF_FLAG[@]+"${PF_FLAG[@]}"} \
+    &gt; "${PROJECT_DIR}/xds_generate_result.json"
+fi
+
+# Refresh tasks.txt automatically so chained Stage 1 sees all newly created XDS.INP files
+bash "${SCRIPT_DIR}/01_prepare_tasks.sh"
+
+echo "Stage 0 conversion completed successfully."</code></pre></div>
+      </div>
+
+      <div class="tab-panel" id="ex-cell">
+        <div class="code-wrap"><button class="copy-btn" type="button">Copy</button><pre><code>#!/bin/bash
+# ==============================================================================
+# Helper (Run on Gadi Login Node): Apply Unit-Cell &amp; Space-Group Correction
+# Equivalent to AutoLEI GUI "CellCorr" page before Round-2 XDS / XDSRefine
+# ==============================================================================
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" &amp;&amp; pwd)"
+# shellcheck source=config.env
+source "${SCRIPT_DIR}/config.env"
+
+PROJECT_DIR="${PROJECT_DIR%/}"
+
+if [[ -z "${CELL_SG_NUMBER}" || -z "${CELL_CONSTANTS}" ]]; then
+  echo "ERROR: Set CELL_SG_NUMBER and CELL_CONSTANTS in config.env first." &gt;&amp;2
+  echo "Example:" &gt;&amp;2
+  echo '  CELL_SG_NUMBER="14"' &gt;&amp;2
+  echo '  CELL_CONSTANTS="10.5 12.2 15.8 90 98.4 90"' &gt;&amp;2
+  exit 1
+fi
+
+CELL_TMP="$(mktemp -d "${TMPDIR:-/tmp}/autolei_cell_XXXXXX")"
+trap 'rm -rf "${CELL_TMP}"' EXIT
+mkdir -p "${CELL_TMP}/config" "${CELL_TMP}/data"
+
+export AUTOLEI_CONFIG_HOME="${CELL_TMP}/config"
+export AUTOLEI_DATA_HOME="${CELL_TMP}/data"
+export QT_QPA_PLATFORM=offscreen
+export MPLBACKEND=Agg
+export PATH="${XDS_BIN_DIR}:${PATH}"
+
+PF_PY="False"
+if [[ "${PATH_FILTER}" == "true" ]]; then
+  PF_PY="True"
+fi
+
+run_py() {
+  if [[ "${USE_SINGULARITY}" == "true" ]]; then
+    export SINGULARITY_CACHEDIR="${CELL_TMP}/singularity_cache"
+    mkdir -p "${SINGULARITY_CACHEDIR}"
+    module load "${MODULE_SINGULARITY}"
+    singularity exec --bind "/scratch,/g/data,${CELL_TMP}" \
+      --env "QT_QPA_PLATFORM=offscreen" \
+      --env "MPLBACKEND=Agg" \
+      --env "AUTOLEI_CONFIG_HOME=${AUTOLEI_CONFIG_HOME}" \
+      --env "AUTOLEI_DATA_HOME=${AUTOLEI_DATA_HOME}" \
+      --env "PREPEND_PATH=${XDS_BIN_DIR}" \
+      "${SIF_IMAGE}" python3 - "$@"
+  else
+    module unload python3 &gt;/dev/null 2&gt;&amp;1 || true
+    module load "${MODULE_PYTHON}"
+    # shellcheck disable=SC1091
+    source "${AUTOLEI_VENV}/bin/activate"
+    python3 - "$@"
+  fi
+}
+
+run_py "${PROJECT_DIR}" "${CELL_SG_NUMBER}" "${CELL_CONSTANTS}" "${PF_PY}" &lt;&lt;'PYEOF'
+import sys
+from autolei.workflows import XDSBatchWorkflow
+
+project_dir, sg_num, cell_str, pf_str = sys.argv[1:5]
+wf = XDSBatchWorkflow(path_filter=(pf_str == "True"))
+cell_file = wf.write_cell_information(project_dir, sg_num, cell_str)
+print("Wrote:", cell_file)
+updated = wf.apply_cell_information(project_dir)
+print(f"Applied cell correction to {len(updated)} XDS.INP file(s).")
+PYEOF
+
+echo "Done. Next: set USE_CELL_MODE=true (and optionally PARALLEL_MODE=\"refine\") in config.env, then run ./submit_pipeline.sh"</code></pre></div>
+      </div>
+
+      <div class="tab-panel" id="ex-pbs1">
+        <div class="code-wrap"><button class="copy-btn" type="button">Copy</button><pre><code>#!/bin/bash
+# ==============================================================================
+# Stage 1 (PBS Pro on NCI Gadi): Multi-Node Hybrid OpenMPI (nci-parallel) + OpenMP
+# ==============================================================================
+# Normally submitted via ./submit_pipeline.sh (which injects -P, -q, -l flags
+# from config.env). Default directives below serve as safe fallbacks.
+#PBS -N autolei_xds_par
+#PBS -l walltime=02:00:00
+#PBS -l wd
+#PBS -j oe
+
+set -euo pipefail
+
+ACTUAL_PBS_QUEUE="${PBS_QUEUE:-}"
+SCRIPT_DIR="${AUTOLEI_SCRIPT_DIR:-$PBS_O_WORKDIR}"
+# shellcheck source=config.env
+source "${SCRIPT_DIR}/config.env"
+QUEUE_NAME="${ACTUAL_PBS_QUEUE:-${PBS_QUEUE}}"
+
+module purge
+if [[ -n "${MODULE_OPENMPI}" ]]; then
+  module load "${MODULE_OPENMPI}"
+fi
+# On Gadi, nci-parallel automatically loads its matched OpenMPI module
+module load "${MODULE_NCI_PARALLEL}"
+
+if [[ "${USE_SINGULARITY}" == "true" ]]; then
+  module load "${MODULE_SINGULARITY}"
+else
+  module load "${MODULE_PYTHON}"
+  # shellcheck disable=SC1091
+  source "${AUTOLEI_VENV}/bin/activate"
+fi
+
+export PATH="${XDS_BIN_DIR}:${PATH}"
+export QT_QPA_PLATFORM=offscreen
+export MPLBACKEND=Agg
+
+# Determine physical cores per node &amp; per NUMA domain for Gadi compute queues
+case "${QUEUE_NAME}" in
+  normalsr*|expresssr*)
+    CORES_PER_NODE=104
+    CORES_PER_NUMA=13
+    ;;
+  *)
+    CORES_PER_NODE=48
+    CORES_PER_NUMA=12
+    ;;
+esac
+
+case "${PARALLEL_MODE}" in
+  xds|geometry|refine) ;;
+  *)
+    echo "ERROR: Invalid PARALLEL_MODE '${PARALLEL_MODE}'. Expected 'xds', 'geometry', or 'refine'." &gt;&amp;2
+    exit 1
+    ;;
+esac
+
+TOTAL_CPUS="${PBS_NCPUS:-${NCORES_PER_TASK}}"
+if (( TOTAL_CPUS % NCORES_PER_TASK != 0 )); then
+  echo "ERROR: PBS_NCPUS (${TOTAL_CPUS}) must be a multiple of NCORES_PER_TASK (${NCORES_PER_TASK})." &gt;&amp;2
+  exit 1
+fi
+if (( TOTAL_CPUS &gt; CORES_PER_NODE &amp;&amp; CORES_PER_NODE % NCORES_PER_TASK != 0 )); then
+  echo "ERROR: For multi-node jobs, NCORES_PER_TASK (${NCORES_PER_TASK}) must evenly divide CORES_PER_NODE (${CORES_PER_NODE}) for queue '${QUEUE_NAME}'." &gt;&amp;2
+  exit 1
+fi
+
+if [[ ! -s "${TASKS_FILE}" ]]; then
+  echo "ERROR: TASKS_FILE is missing or empty: ${TASKS_FILE}" &gt;&amp;2
+  echo "Run ./01_prepare_tasks.sh first." &gt;&amp;2
+  exit 1
+fi
+
+HEAD_CORES=$(( TOTAL_CPUS &lt; CORES_PER_NODE ? TOTAL_CPUS : CORES_PER_NODE ))
+PPR=$(( HEAD_CORES / NCORES_PER_TASK ))
+if (( PPR &lt; 1 )); then
+  PPR=1
+fi
+NTASKS=$(( TOTAL_CPUS / NCORES_PER_TASK ))
+NUM_DATASETS="$(wc -l &lt; "${TASKS_FILE}")"
+
+# Use NUMA-aligned OpenMPI mapping whenever NCORES_PER_TASK evenly divides a NUMA domain
+if (( NCORES_PER_TASK &lt;= CORES_PER_NUMA &amp;&amp; CORES_PER_NUMA % NCORES_PER_TASK == 0 )); then
+  PPR_NUMA=$(( CORES_PER_NUMA / NCORES_PER_TASK ))
+  MAP_BY="ppr:${PPR_NUMA}:NUMA:PE=${NCORES_PER_TASK}"
+else
+  MAP_BY="ppr:${PPR}:node:PE=${NCORES_PER_TASK}"
+fi
+
+echo "=================================================================="
+echo "AutoLEI Gadi Stage 1: Parallel Run (${PARALLEL_MODE})"
+echo "  Job ID          : ${PBS_JOBID}"
+echo "  Queue           : ${QUEUE_NAME} (${CORES_PER_NODE} cores/node, ${CORES_PER_NUMA}/NUMA)"
+echo "  Total CPUs      : ${TOTAL_CPUS}"
+echo "  Workers (MPI)   : ${NTASKS} (${PPR}/node x ${NCORES_PER_TASK} cores; map-by=${MAP_BY})"
+echo "  Tasks file      : ${TASKS_FILE} (${NUM_DATASETS} datasets)"
+echo "  JOBFS (per node): ${PBS_JOBFS}"
+echo "  iointensive     : ${USE_IOINTENSIVE} (fast staging=${USE_FAST_STAGE})"
+echo "=================================================================="
+
+if (( NTASKS &gt; NUM_DATASETS )); then
+  echo "WARNING: Requested ${NTASKS} concurrent workers for only ${NUM_DATASETS} dataset(s); some cores will sit idle." &gt;&amp;2
+fi
+
+# Preflight check on external XDS/SHELX tools using isolated JOBFS config (fails fast if xds_par is missing)
+PREFLIGHT_CFG="${PBS_JOBFS}/preflight_cfg"
+PREFLIGHT_DATA="${PBS_JOBFS}/preflight_data"
+export SINGULARITY_CACHEDIR="${PBS_JOBFS}/singularity_cache"
+mkdir -p "${PREFLIGHT_CFG}" "${PREFLIGHT_DATA}" "${SINGULARITY_CACHEDIR}"
+if [[ "${USE_SINGULARITY}" == "true" ]]; then
+  singularity exec --bind "/scratch,/g/data,${PBS_JOBFS}" \
+    --env "AUTOLEI_CONFIG_HOME=${PREFLIGHT_CFG}" \
+    --env "AUTOLEI_DATA_HOME=${PREFLIGHT_DATA}" \
+    --env "PREPEND_PATH=${XDS_BIN_DIR}" \
+    "${SIF_IMAGE}" autolei-doctor
+else
+  AUTOLEI_CONFIG_HOME="${PREFLIGHT_CFG}" AUTOLEI_DATA_HOME="${PREFLIGHT_DATA}" autolei-doctor
+fi
+
+# Launch hybrid OpenMPI (nci-parallel) + OpenMP (xds_par) execution
+if (( NTASKS == 1 )); then
+  echo "Single-worker allocation (NTASKS=1): executing tasks sequentially without nci-parallel ..."
+  while IFS= read -r task_cmd || [[ -n "${task_cmd}" ]]; do
+    [[ -z "${task_cmd}" ]] &amp;&amp; continue
+    timeout --signal=TERM --kill-after=30 "${TASK_TIMEOUT_SEC}" bash -c "${task_cmd}"
+  done &lt; "${TASKS_FILE}"
+else
+  MPI_ENV_FLAGS=(-x PATH)
+  if [[ -n "${LD_LIBRARY_PATH:-}" ]]; then
+    MPI_ENV_FLAGS+=(-x LD_LIBRARY_PATH)
+  fi
+  if [[ -n "${VIRTUAL_ENV:-}" ]]; then
+    MPI_ENV_FLAGS+=(-x VIRTUAL_ENV)
+  fi
+  mpirun -np "${NTASKS}" \
+    "${MPI_ENV_FLAGS[@]}" \
+    --map-by "${MAP_BY}" \
+    --bind-to core \
+    nci-parallel \
+      --input-file "${TASKS_FILE}" \
+      --timeout "${TASK_TIMEOUT_SEC}"
+fi
+
+# Merge per-rank failure shards safely into one report
+FAIL_LOG="${LOG_DIR}/failed_datasets_${PBS_JOBID}.tsv"
+shopt -s nullglob
+SHARDS=("${LOG_DIR}/failed_${PBS_JOBID}_r"*.tsv)
+shopt -u nullglob
+if (( ${#SHARDS[@]} &gt; 0 )); then
+  cat "${SHARDS[@]}" | sort -u &gt; "${FAIL_LOG}"
+  rm -f "${SHARDS[@]}"
+fi
+if [[ -s "${FAIL_LOG}" ]]; then
+  FAIL_COUNT="$(wc -l &lt; "${FAIL_LOG}")"
+  echo "==================================================================" &gt;&amp;2
+  echo "WARNING: ${FAIL_COUNT}/${NUM_DATASETS} dataset(s) failed; see ${FAIL_LOG}" &gt;&amp;2
+  cat "${FAIL_LOG}" &gt;&amp;2
+  echo "==================================================================" &gt;&amp;2
+  if (( FAIL_COUNT &gt;= NUM_DATASETS )); then
+    echo "ERROR: All ${NUM_DATASETS} dataset(s) failed; aborting so Stage 2 does not run on empty results." &gt;&amp;2
+    exit 1
+  fi
+fi
+
+echo "Stage 1 parallel run finished."</code></pre></div>
+      </div>
+
+      <div class="tab-panel" id="ex-pbs2">
+        <div class="code-wrap"><button class="copy-btn" type="button">Copy</button><pre><code>#!/bin/bash
+# ==============================================================================
+# Stage 2 (PBS Pro on NCI Gadi): Aggregate Results, Phase Analysis,
+# Optional Auto-Picker Filtering, Cluster, Merge, SHELX &amp; SHELXT
+# ==============================================================================
+# Normally submitted via ./submit_pipeline.sh with -W depend=afterok:&lt;XDS_JOBID&gt;
+#PBS -N autolei_post
+#PBS -l walltime=01:00:00
+#PBS -l wd
+#PBS -j oe
+
+set -euo pipefail
+
+SCRIPT_DIR="${AUTOLEI_SCRIPT_DIR:-$PBS_O_WORKDIR}"
+# shellcheck source=config.env
+source "${SCRIPT_DIR}/config.env"
+
+PROJECT_DIR="${PROJECT_DIR%/}"
+
+module purge
+if [[ "${USE_SINGULARITY}" == "true" ]]; then
+  module load "${MODULE_SINGULARITY}"
+else
+  module load "${MODULE_PYTHON}"
+  # shellcheck disable=SC1091
+  source "${AUTOLEI_VENV}/bin/activate"
+fi
+
+POST_CORES="${PBS_NCPUS:-${POST_NCPUS}}"
+export PATH="${XDS_BIN_DIR}:${PATH}"
+export QT_QPA_PLATFORM=offscreen
+export MPLBACKEND=Agg
+export OMP_NUM_THREADS="${POST_CORES}"
+export OPENBLAS_NUM_THREADS=1
+export MKL_NUM_THREADS=1
+
+STAGE2_SCRATCH="${PBS_JOBFS:-/tmp}/autolei_s2_$$"
+export AUTOLEI_CONFIG_HOME="${STAGE2_SCRATCH}/config"
+export AUTOLEI_DATA_HOME="${STAGE2_SCRATCH}/data"
+export AUTOLEI_SETTINGS="${STAGE2_SCRATCH}/setting.ini"
+export SINGULARITY_CACHEDIR="${STAGE2_SCRATCH}/singularity_cache"
+mkdir -p "${AUTOLEI_CONFIG_HOME}" "${AUTOLEI_DATA_HOME}" "${SINGULARITY_CACHEDIR}"
+cleanup_s2() { rm -rf "${STAGE2_SCRATCH}"; }
+trap cleanup_s2 EXIT
+trap 'cleanup_s2; exit 143' TERM
+trap 'cleanup_s2; exit 130' INT
+
+cat &gt; "${AUTOLEI_SETTINGS}" &lt;&lt;EOF
+[General]
+window_scaling = False
+multi-process = True
+max_core = ${POST_CORES}
+path_filter = ${PATH_FILTER}
+
+[XDSInput]
+max_core = ${POST_CORES}
+max_job = 1
+use_relative_path = True
+
+[XDSRunner]
+use_short_path = True
+engine_hkl_analysis = SU
+rerun_failed = False
+
+[Cluster]
+cell_cluster_distance = ${PHASE_CUTOFF}
+EOF
+
+BIND_PATHS="/scratch,/g/data,${PBS_JOBFS:-${STAGE2_SCRATCH}}"
+
+run_cmd() {
+  if [[ "${USE_SINGULARITY}" == "true" ]]; then
+    singularity exec \
+      --bind "${BIND_PATHS}" \
+      --env "QT_QPA_PLATFORM=offscreen" \
+      --env "MPLBACKEND=Agg" \
+      --env "OMP_NUM_THREADS=${POST_CORES}" \
+      --env "OPENBLAS_NUM_THREADS=1" \
+      --env "MKL_NUM_THREADS=1" \
+      --env "AUTOLEI_CONFIG_HOME=${AUTOLEI_CONFIG_HOME}" \
+      --env "AUTOLEI_DATA_HOME=${AUTOLEI_DATA_HOME}" \
+      --env "AUTOLEI_SETTINGS=${AUTOLEI_SETTINGS}" \
+      --env "PREPEND_PATH=${XDS_BIN_DIR}" \
+      "${SIF_IMAGE}" "$@"
+  else
+    "$@"
+  fi
+}
+
+echo "=================================================================="
+echo "AutoLEI Gadi Stage 2: Post-Processing &amp; Merge"
+echo "  Job ID      : ${PBS_JOBID}"
+echo "  Project Dir : ${PROJECT_DIR}"
+echo "  CPUs        : ${PBS_NCPUS}"
+echo "  Cell Mode   : ${USE_CELL_MODE}"
+echo "=================================================================="
+
+# 1. Rebuild unified xdsrunner.xlsx (or xdsrunner2.xlsx) from completed parallel runs
+echo "[1/6] Refreshing aggregated Excel statistics ..."
+USE_CELL_PY="False"
+if [[ "${USE_CELL_MODE}" == "true" || "${PARALLEL_MODE}" == "refine" ]]; then
+  USE_CELL_PY="True"
+fi
+PF_PY="False"
+if [[ "${PATH_FILTER}" == "true" ]]; then
+  PF_PY="True"
+fi
+run_cmd python3 - "${PROJECT_DIR}" "${USE_CELL_PY}" "${PF_PY}" &lt;&lt;'PYEOF'
+import sys
+from autolei.workflows import XDSBatchWorkflow
+project_dir, use_cell_s, pf_s = sys.argv[1:4]
+wf = XDSBatchWorkflow(path_filter=(pf_s == "True"))
+out = wf.refresh_results(project_dir, use_cell=(use_cell_s == "True"))
+print("Updated workbook:", out)
+PYEOF
+
+# 2. Read-only cell grouping &amp; symmetry evidence (phase-analyse)
+if [[ "${RUN_PHASE_ANALYSE}" == "true" ]]; then
+  echo "[2/6] Running phase-analyse (cutoff=${PHASE_CUTOFF}) ..."
+  PHASE_OUT="${PROJECT_DIR}/phase_reports"
+  mkdir -p "${PHASE_OUT}"
+  PF_FLAG=()
+  if [[ "${PATH_FILTER}" == "true" ]]; then
+    PF_FLAG+=(--path-filter)
+  fi
+  if [[ "${PHASE_COMPARE_CORRECT}" == "true" ]]; then
+    # Keep candidate CORRECT trials OUTSIDE PROJECT_DIR so Round-2 discovery/CellCorr never touches them
+    CORRECT_TRIALS_DIR="$(dirname "${PROJECT_DIR}")/$(basename "${PROJECT_DIR}")_correct_trials"
+    mkdir -p "${CORRECT_TRIALS_DIR}"
+    PF_FLAG+=(--compare-correct --correct-dir "${CORRECT_TRIALS_DIR}")
+  fi
+  set +e
+  run_cmd autolei-process phase-analyse "${PROJECT_DIR}" \
+    --cutoff "${PHASE_CUTOFF}" \
+    --output-dir "${PHASE_OUT}" \
+    --json \
+    ${PF_FLAG[@]+"${PF_FLAG[@]}"} \
+    &gt; "${PHASE_OUT}/phase_stdout.json"
+  PHASE_RC=$?
+  set -e
+  if [[ "${PHASE_RC}" -eq 1 &amp;&amp; "${CONTINUE_ON_DATASET_FAILURE}" == "true" ]]; then
+    echo "WARNING: phase-analyse reported PARTIAL status (rc=1); continuing because CONTINUE_ON_DATASET_FAILURE=true." &gt;&amp;2
+  elif [[ "${PHASE_RC}" -ne 0 ]]; then
+    echo "ERROR: phase-analyse failed (rc=${PHASE_RC}). See ${PHASE_OUT}/phase_stdout.json." &gt;&amp;2
+    exit "${PHASE_RC}"
+  fi
+fi
+
+# 3. Optional automated xdspicker.xlsx generation from xdsrunner workbook
+if [[ "${AUTO_FILTER_PICKER}" == "true" ]]; then
+  echo "[3/6] Auto-filtering workbook into xdspicker.xlsx ..."
+  run_cmd python3 - "${PROJECT_DIR}" "${USE_CELL_PY}" "${PICKER_MIN_ISA}" "${PICKER_MIN_CC12}" "${PICKER_MIN_COMPLETENESS}" "${PICKER_SG}" &lt;&lt;'PYEOF'
+import os, shutil, sys
+import pandas as pd
+
+project_dir, use_cell_s, min_isa_s, min_cc12_s, min_comp_s, target_sg = sys.argv[1:7]
+use_cell = use_cell_s == "True"
+src_name = "xdsrunner2.xlsx" if use_cell else "xdsrunner.xlsx"
+src_path = os.path.join(project_dir, src_name)
+if not os.path.isfile(src_path):
+    src_path = os.path.join(project_dir, "xdsrunner.xlsx")
+if not os.path.isfile(src_path):
+    raise SystemExit(f"ERROR: Workbook not found: {src_path}")
+
+df = pd.read_excel(src_path, engine="openpyxl").dropna(how="all")
+if "Path" not in df.columns:
+    raise SystemExit(f"ERROR: {src_path} is missing 'Path' column.")
+
+mask = df["Path"].notna() &amp; (df["Path"].astype(str).str.strip() != "")
+
+def apply_min(cur_mask, col_candidates, threshold_str):
+    s = str(threshold_str or "").strip().lower()
+    if s in ("", "0", "false", "none"):
+        return cur_mask
+    val = float(s)
+    if val &lt;= 0:
+        return cur_mask
+    for col in col_candidates:
+        if col in df.columns:
+            num = pd.to_numeric(df[col], errors="coerce")
+            return cur_mask &amp; num.notna() &amp; (num &gt;= val)
+    return cur_mask
+
+mask = apply_min(mask, ["ISa", "Isa", "ISA"], min_isa_s)
+mask = apply_min(mask, ["CC1/2", "CC12", "CC_1/2"], min_cc12_s)
+mask = apply_min(mask, ["Completeness", "Compl.", "Comp."], min_comp_s)
+
+if target_sg.strip():
+    for col in ("Space group", "SG"):
+        if col in df.columns:
+            sg_series = df[col].astype(str).str.strip().str.replace(r"\.0$", "", regex=True)
+            mask = mask &amp; (sg_series == target_sg.strip())
+            break
+
+picked = df[mask].copy()
+if len(picked) &lt; 2:
+    raise SystemExit(
+        f"ERROR: Auto-filter selected only {len(picked)}/{len(df)} dataset(s) from {os.path.basename(src_path)}. "
+        "At least 2 datasets are required for merge/cluster. Relax PICKER_* thresholds in config.env."
+    )
+
+out_path = os.path.join(project_dir, "xdspicker.xlsx")
+if os.path.isfile(out_path):
+    shutil.copy2(out_path, out_path + ".bak")
+tmp_path = out_path + ".tmp.xlsx"
+picked.to_excel(tmp_path, index=False, engine="openpyxl")
+os.replace(tmp_path, out_path)
+print(f"Auto-filtered {len(picked)}/{len(df)} datasets from {os.path.basename(src_path)} -&gt; {out_path}")
+PYEOF
+fi
+
+# 4. Optional XSCALE merge (MUST run BEFORE cluster so merge/XSCALE.LP &amp; correlation-inputs.json exist)
+if [[ "${RUN_MERGE}" == "true" ]]; then
+  echo "[4/6] Running merge (folder=${MERGE_FOLDER}) ..."
+  MERGE_FLAGS=(--folder "${MERGE_FOLDER}")
+  if [[ "${MERGE_ACCEPT_WARNINGS}" == "true" ]]; then
+    MERGE_FLAGS+=(--accept-warnings)
+  fi
+  run_cmd autolei-process --json merge "${PROJECT_DIR}" "${MERGE_FLAGS[@]}" \
+    &gt; "${PROJECT_DIR}/merge_result.json"
+fi
+
+# 5. Optional intensity-based clustering (reads ${PROJECT_DIR}/merge/XSCALE.LP + correlation-inputs.json)
+if [[ "${RUN_CLUSTER}" == "true" ]]; then
+  if [[ "${MERGE_FOLDER}" != "merge" ]]; then
+    echo "WARNING: AutoLEI 'cluster' reads '${PROJECT_DIR}/merge/XSCALE.LP', but MERGE_FOLDER='${MERGE_FOLDER}'." &gt;&amp;2
+  fi
+  echo "[5/6] Running cluster (distance=${CLUSTER_DISTANCE}) ..."
+  run_cmd autolei-process --json cluster "${PROJECT_DIR}" "${CLUSTER_DISTANCE}" \
+    &gt; "${PROJECT_DIR}/cluster_result.json"
+fi
+
+# 6. Optional SHELX export &amp; SHELXT structure solution (independent of RUN_MERGE for --stage2-only reruns)
+if [[ "${RUN_SHELX}" == "true" ]]; then
+  if [[ ! -d "${PROJECT_DIR}/${MERGE_FOLDER}" ]]; then
+    echo "ERROR: RUN_SHELX=true but merged folder does not exist: ${PROJECT_DIR}/${MERGE_FOLDER}. Run merge first." &gt;&amp;2
+    exit 1
+  fi
+  echo "[6/6] Running SHELX export (XDSCONV -&gt; .hkl/.ins/.P4P) ..."
+  run_cmd autolei-process --json shelx "${PROJECT_DIR}" --folder "${MERGE_FOLDER}" \
+    &gt; "${PROJECT_DIR}/shelx_result.json"
+fi
+
+if [[ "${RUN_SHELXT}" == "true" ]]; then
+  if [[ ! -d "${PROJECT_DIR}/${MERGE_FOLDER}" ]]; then
+    echo "ERROR: RUN_SHELXT=true but merged folder does not exist: ${PROJECT_DIR}/${MERGE_FOLDER}." &gt;&amp;2
+    exit 1
+  fi
+  echo "[6/6] Running SHELXT on ${PROJECT_DIR}/${MERGE_FOLDER} ..."
+  run_cmd python3 - "${PROJECT_DIR}/${MERGE_FOLDER}" &lt;&lt;'PYEOF'
+import pathlib, sys
+from autolei.src.external_tools import require_executable, run_external
+
+merge_dir = pathlib.Path(sys.argv[1])
+ins_files = sorted(merge_dir.glob("*.ins"))
+if not ins_files:
+    raise SystemExit(f"ERROR: No .ins file found in {merge_dir} for SHELXT (run with RUN_SHELX=true first).")
+target = next((p for p in ins_files if p.stem.lower() == "autolei"), ins_files[0])
+shelxt_exec = require_executable("shelxt")
+run_external([shelxt_exec, target.stem], cwd=str(merge_dir), check=True)
+print(f"SHELXT completed for {target.name} in {merge_dir}")
+PYEOF
+fi
+
+echo "Stage 2 post-processing pipeline completed successfully."</code></pre></div>
+      </div>
+
+      <div class="tab-panel" id="ex-config">
+        <div class="code-wrap"><button class="copy-btn" type="button">Copy</button><pre><code># ==============================================================================
+# NCI Gadi — AutoLEI Full End-to-End Parallel Pipeline Configuration
+# ==============================================================================
+# Edit ONLY this file before running ./01_prepare_tasks.sh or ./submit_pipeline.sh
+# ==============================================================================
+
+# --- NCI Gadi PBS Accounting &amp; Compute Queue ----------------------------------
+PBS_PROJECT="ab12"                         # REQUIRED: Replace with your NCI project code
+PBS_QUEUE="normal"                         # Compute queue: "normal" (48c/190G max PBS mem), "normalsr" (104c/500G max PBS mem), "express", "expresssr"
+PBS_STORAGE="scratch/${PBS_PROJECT}+gdata/${PBS_PROJECT}"
+
+# --- NCI Gadi I/O Intensive NVMe Storage Tier (-l iointensive=N -&gt; /iointensive)
+# On Gadi, iointensive is an ephemeral 1 PB NVMe PBS RESOURCE (not a queue).
+# Enable USE_IOINTENSIVE=true when staging huge datasets exceeding 400GB/node jobfs
+# or running heavy metadata/image-conversion workloads.
+USE_IOINTENSIVE=false                      # true -&gt; adds -l iointensive=${IOINTENSIVE_UNITS} to Stage 1 &amp; stages to /iointensive
+IOINTENSIVE_UNITS=1                        # PBS iointensive resource units (request only what is needed)
+CONVERT_USE_IOINTENSIVE=false              # true -&gt; adds -l iointensive=1 to Stage 0 conversion job
+
+# --- Stage 0: Raw Image Conversion (MRC / EMD / NXS -&gt; SMV .img) --------------
+CONVERT_QUEUE="normal"                     # Standard compute queue for Stage 0 (e.g., "normal" or "express")
+CONVERT_NCPUS=24
+CONVERT_MEM="96GB"
+CONVERT_JOBFS="100GB"                      # Per-node local SSD (max 400GB on normal/normalsr)
+WALLTIME_CONVERT="02:00:00"
+CONVERT_FORMAT="mrc"                       # "mrc", "emd", or "nxs"
+CONVERT_GENERATE_XDS=true                  # true -&gt; run xds-generate after conversion (requires SETTINGS_TXT)
+
+# --- Stage 1: Parallel XDS / Geometry / Refine Resource Sizing ----------------
+# Choose NCORES_PER_TASK as a clean divisor of cores-per-node:
+#   normal / express     (48 cores/node, 12/NUMA): 6, 12 (NUMA-aligned), 8, 16, 24, or 48
+#   normalsr / expresssr (104 cores/node, 13/NUMA): 13 (NUMA-aligned), 26, 52, or 104
+NODES=2                                    # Number of full compute nodes for Stage 1
+NCORES_PER_TASK=12                         # Total CPU cores pinned per dataset worker
+XDS_MAX_JOB=1                              # XDS MAXIMUM_NUMBER_OF_JOBS (keep 1 so threads = NCORES_PER_TASK without oversubscription)
+SYNC_XDS_THREADS=true                      # true -&gt; update MAXIMUM_NUMBER_OF_JOBS &amp; MAXIMUM_NUMBER_OF_PROCESSORS in XDS.INP to match NCORES_PER_TASK
+TASK_TIMEOUT_SEC=1800                      # Per-dataset nci-parallel timeout (seconds)
+WALLTIME_XDS="02:00:00"                    # Walltime for Stage 1
+JOBFS_XDS="100GB"                          # Per-node local SSD $PBS_JOBFS (max 400GB/node; submit_pipeline.sh multiplies by NODES for PBS -l jobfs=)
+CONTINUE_ON_DATASET_FAILURE=true           # true -&gt; record failed crystals in pbs_logs/failed_datasets_&lt;JOBID&gt;.tsv and still run Stage 2 for good crystals
+
+# Stage 1 execution mode:
+#   "xds"      -&gt; run XDS (initial P1 or cell-corrected when USE_CELL_MODE=true)
+#   "geometry" -&gt; run standalone joint electron-diffraction geometry refinement per dataset
+#   "refine"   -&gt; apply XDSRefine options below + re-run XDS in cell-corrected mode
+PARALLEL_MODE="xds"
+
+# --- Unit Cell Correction (CellCorr — used by 02b_apply_cell_corr.sh) ---------
+# Set these after inspecting Round-1 phase_reports/ and xdsrunner.xlsx
+CELL_SG_NUMBER=""                          # e.g., "14" (integer 1-230)
+CELL_CONSTANTS=""                          # e.g., "10.5 12.2 15.8 90 98.4 90" (6 values)
+
+# --- XDSRefine Options (used when PARALLEL_MODE="refine") ---------------------
+REFINE_DIVERGENCE=true                     # Refine beam divergence &amp; mosaicity from previous LP
+REFINE_SCALE="2.0"                         # Outlier scale ratio (float, or "false" to disable)
+REFINE_GEOMETRY=true                       # Joint ED geometry refinement (rotation axis + beam centre)
+REFINE_BEAM_CENTRE=false                   # Standalone beam-centre refinement (auto-skipped if geometry succeeds)
+REFINE_INDEX="false"                       # Index refinement threshold (float, or "false" to disable)
+REFINE_RESOLUTION="false"                  # Two space-separated resolution bounds "low high" (e.g., "20 0.8"), or "false" to keep current
+
+# --- Stage 2: Post-Processing / Merge Resource Sizing -------------------------
+# Note: AutoLEI currently sets XSCALE MAXIMUM_NUMBER_OF_PROCESSORS=4, so 8 cores
+# is optimal for Stage 2 without wasting Gadi Service Units (SU).
+POST_NCPUS=8
+POST_MEM="32GB"
+POST_JOBFS="20GB"
+WALLTIME_POST="01:00:00"
+
+# --- Project Data Paths (on /scratch for fast Lustre I/O) ---------------------
+PROJECT_DIR="/scratch/${PBS_PROJECT}/${USER}/microed_project"
+SETTINGS_TXT="${PROJECT_DIR}/Input_parameters.txt"
+TASKS_FILE="${PROJECT_DIR}/tasks.txt"
+LOG_DIR="${PROJECT_DIR}/pbs_logs"
+
+# --- Software Environment (installed on /g/data) ------------------------------
+# Note: on Gadi, nci-parallel automatically loads its matched OpenMPI module.
+# Leave MODULE_OPENMPI empty unless you explicitly need a specific OpenMPI version.
+MODULE_OPENMPI=""
+MODULE_NCI_PARALLEL="nci-parallel/1.0.0a"
+MODULE_PYTHON="python3/3.12.1"
+MODULE_SINGULARITY="singularity"
+
+# Set USE_SINGULARITY=true to run inside autolei_gadi.sif instead of a venv
+USE_SINGULARITY=false
+SIF_IMAGE="/g/data/${PBS_PROJECT}/apps/containers/autolei_gadi.sif"
+AUTOLEI_VENV="/g/data/${PBS_PROJECT}/apps/venvs/autolei"
+XDS_BIN_DIR="/g/data/${PBS_PROJECT}/apps/xds"
+
+# --- Stage 2 Workflow Toggles &amp; Automated Picker Filtering --------------------
+USE_CELL_MODE=false                        # true -&gt; --cell mode (writes/reads xdsrunner2.xlsx)
+PATH_FILTER=true                           # true -&gt; ignore folders starting with "." or "!"
+USE_FAST_STAGE=false                       # true -&gt; stage each dataset to local NVMe ($PBS_JOBFS, or /iointensive if USE_IOINTENSIVE=true)
+RUN_PHASE_ANALYSE=true
+PHASE_CUTOFF="0.40"
+PHASE_COMPARE_CORRECT=false                # true -&gt; opt-in candidate CORRECT trials in phase-analyse
+
+# Optional automated xdspicker.xlsx generation from xdsrunner.xlsx / xdsrunner2.xlsx
+AUTO_FILTER_PICKER=false                   # true -&gt; filter workbook into xdspicker.xlsx automatically (backs up existing file to .bak)
+PICKER_MIN_ISA="0"                         # Minimum ISa (e.g., "3.0"; "0" disables)
+PICKER_MIN_CC12="0"                        # Minimum CC1/2 percentage (e.g., "80"; "0" disables)
+PICKER_MIN_COMPLETENESS="0"                # Minimum completeness percentage (e.g., "20"; "0" disables)
+PICKER_SG=""                               # Optional exact space-group number filter (e.g., "14"; empty = any)
+
+RUN_MERGE=false                            # Set true once xdspicker.xlsx is ready (runs BEFORE cluster &amp; SHELX)
+MERGE_FOLDER="merge"
+MERGE_ACCEPT_WARNINGS=false
+RUN_CLUSTER=false                          # Set true once merged (reads ${PROJECT_DIR}/merge/XSCALE.LP + correlation-inputs.json; requires MERGE_FOLDER="merge")
+CLUSTER_DISTANCE="0.25"
+RUN_SHELX=false                            # Set true to export SHELX (.hkl/.ins/.P4P via XDSCONV; can also run standalone with --stage2-only)
+RUN_SHELXT=false                           # Set true to also run shelxt on the merged folder (requires shelxt in XDS_BIN_DIR)</code></pre></div>
+      </div>
+
+      <div class="tab-panel" id="ex-worker">
+        <div class="code-wrap"><button class="copy-btn" type="button">Copy</button><pre><code>#!/bin/bash
+# ==============================================================================
+# Worker Script invoked by nci-parallel for ONE XDS dataset directory
+# Supports PARALLEL_MODE: "xds" | "geometry" | "refine"
+# Usage: run_one_dataset.sh &lt;DATASET_DIR&gt; &lt;CONFIG_ENV_PATH&gt;
+# ==============================================================================
+set -euo pipefail
+
+DATASET_DIR="$1"
+CONFIG_FILE="$2"
+
+# shellcheck source=config.env
+source "${CONFIG_FILE}"
+
+XDS_PROCS_PER_JOB=$(( NCORES_PER_TASK / XDS_MAX_JOB ))
+if (( XDS_PROCS_PER_JOB &lt; 1 )); then
+  XDS_PROCS_PER_JOB=1
+fi
+
+export QT_QPA_PLATFORM=offscreen
+export MPLBACKEND=Agg
+export OMP_NUM_THREADS="${XDS_PROCS_PER_JOB}"
+export OPENBLAS_NUM_THREADS=1
+export MKL_NUM_THREADS=1
+if [[ "${USE_SINGULARITY}" != "true" &amp;&amp; -d "${AUTOLEI_VENV}/bin" ]]; then
+  export PATH="${AUTOLEI_VENV}/bin:${PATH}"
+fi
+export PATH="${XDS_BIN_DIR}:${PATH}"
+
+# Choose fast ephemeral scratch tier: /iointensive (if enabled &amp; mounted) or node-local $PBS_JOBFS
+RANK_ID="${OMPI_COMM_WORLD_RANK:-$$}"
+if [[ "${USE_IOINTENSIVE}" == "true" &amp;&amp; -d "/iointensive" ]]; then
+  FAST_BASE="/iointensive/autolei_${PBS_JOBID:-local}"
+  mkdir -p "${FAST_BASE}"
+else
+  if [[ "${USE_IOINTENSIVE}" == "true" ]]; then
+    echo "[Rank ${RANK_ID}] WARNING: USE_IOINTENSIVE=true but /iointensive is not mounted; falling back to \$PBS_JOBFS." &gt;&amp;2
+  fi
+  FAST_BASE="${PBS_JOBFS:-/tmp}"
+fi
+
+RANK_TMP="${FAST_BASE}/rank_${RANK_ID}_$$"
+mkdir -p "${RANK_TMP}/config" "${RANK_TMP}/data" "${RANK_TMP}/singularity_cache"
+export SINGULARITY_CACHEDIR="${RANK_TMP}/singularity_cache"
+FAIL_SHARD="${LOG_DIR}/failed_${PBS_JOBID:-local}_r${RANK_ID}.tsv"
+
+cleanup() {
+  rm -rf "${RANK_TMP}"
+}
+on_signal() {
+  local sig_rc="$1"
+  mkdir -p "${LOG_DIR}" 2&gt;/dev/null || true
+  printf '%s\trc=%d\tmode=%s\n' "${DATASET_DIR}" "${sig_rc}" "${PARALLEL_MODE:-xds}" &gt;&gt; "${FAIL_SHARD}" 2&gt;/dev/null || true
+  cleanup
+  exit "${sig_rc}"
+}
+trap cleanup EXIT
+trap 'on_signal 143' TERM
+trap 'on_signal 130' INT
+
+export AUTOLEI_CONFIG_HOME="${RANK_TMP}/config"
+export AUTOLEI_DATA_HOME="${RANK_TMP}/data"
+export AUTOLEI_SETTINGS="${RANK_TMP}/setting.ini"
+
+cat &gt; "${AUTOLEI_SETTINGS}" &lt;&lt;EOF
+[General]
+window_scaling = False
+multi-process = True
+max_core = ${NCORES_PER_TASK}
+path_filter = ${PATH_FILTER}
+
+[XDSInput]
+max_core = ${XDS_PROCS_PER_JOB}
+max_job = ${XDS_MAX_JOB}
+use_relative_path = True
+
+[XDSRunner]
+use_short_path = True
+engine_hkl_analysis = SU
+rerun_failed = False
+rerun_strategy = basic
+
+[Cluster]
+cell_cluster_distance = ${PHASE_CUTOFF}
+EOF
+
+BIND_PATHS="/scratch,/g/data,${FAST_BASE}"
+if [[ -n "${PBS_JOBFS:-}" &amp;&amp; "${FAST_BASE}" != "${PBS_JOBFS}" ]]; then
+  BIND_PATHS="${BIND_PATHS},${PBS_JOBFS}"
+fi
+
+run_exec() {
+  if [[ "${USE_SINGULARITY}" == "true" ]]; then
+    singularity exec \
+      --bind "${BIND_PATHS}" \
+      --env "QT_QPA_PLATFORM=offscreen" \
+      --env "MPLBACKEND=Agg" \
+      --env "OMP_NUM_THREADS=${XDS_PROCS_PER_JOB}" \
+      --env "OPENBLAS_NUM_THREADS=1" \
+      --env "MKL_NUM_THREADS=1" \
+      --env "AUTOLEI_CONFIG_HOME=${AUTOLEI_CONFIG_HOME}" \
+      --env "AUTOLEI_DATA_HOME=${AUTOLEI_DATA_HOME}" \
+      --env "AUTOLEI_SETTINGS=${AUTOLEI_SETTINGS}" \
+      --env "PREPEND_PATH=${XDS_BIN_DIR}" \
+      "${SIF_IMAGE}" "$@"
+  else
+    "$@"
+  fi
+}
+
+# Keep XDS.INP thread counts aligned with pinned Gadi cores (multi-keyword safe)
+sync_xds_threads() {
+  local target_dir="$1"
+  [[ "${SYNC_XDS_THREADS}" == "true" ]] || return 0
+  run_exec python3 - "${target_dir}" "${XDS_MAX_JOB}" "${XDS_PROCS_PER_JOB}" &lt;&lt;'PYEOF'
+import re, sys
+from pathlib import Path
+from autolei.core.xds_document import atomic_write_xds_document, read_xds_text, replace_value
+
+target_dir, max_jobs, max_procs = sys.argv[1:4]
+xds_inp = Path(target_dir) / "XDS.INP"
+if not xds_inp.is_file():
+    raise SystemExit(0)
+
+text = read_xds_text(xds_inp, encoding="utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
+norm_re = re.compile(r"\b(MAXIMUM_NUMBER_OF_(?:JOBS|PROCESSORS))\s*=", re.IGNORECASE)
+lines = [norm_re.sub(r"\1=", ln) for ln in text.splitlines(True)]
+lines = replace_value(lines, "MAXIMUM_NUMBER_OF_JOBS", [max_jobs])
+lines = replace_value(lines, "MAXIMUM_NUMBER_OF_PROCESSORS", [max_procs])
+atomic_write_xds_document(xds_inp, lines, encoding="utf-8", errors="replace")
+PYEOF
+}
+
+run_dataset_mode() {
+  local target_dir="$1"
+  local mode="${PARALLEL_MODE:-xds}"
+
+  sync_xds_threads "${target_dir}"
+
+  case "${mode}" in
+    geometry)
+      run_exec autolei-process --json geometry "${target_dir}" \
+        &gt; "${target_dir}/autolei_geometry.json"
+      ;;
+    refine)
+      run_exec python3 - "${target_dir}" "${REFINE_DIVERGENCE}" "${REFINE_SCALE}" "${REFINE_GEOMETRY}" "${REFINE_BEAM_CENTRE}" "${REFINE_INDEX}" "${REFINE_RESOLUTION}" &lt;&lt;'PYEOF'
+import json, os, sys
+from autolei.src.xds_refine import refine_file
+
+target_dir, div_s, scale_s, geo_s, bc_s, idx_s, reso_s = sys.argv[1:8]
+def parse_bool(v): return str(v).strip().lower() in ("1", "true", "yes")
+def parse_opt_float(v):
+    s = str(v).strip().lower()
+    return False if s in ("", "false", "none", "0") else float(s)
+def parse_opt_reso(v):
+    s = str(v).strip()
+    if s.lower() in ("", "false", "none"):
+        return False
+    parts = s.split()
+    if len(parts) != 2:
+        raise SystemExit(f"ERROR: REFINE_RESOLUTION must be two bounds 'low high' (e.g., '20 0.8'), got: {s!r}")
+    return f"{float(parts[0]):g} {float(parts[1]):g}"
+
+xds_inp = os.path.join(target_dir, "XDS.INP")
+
+params = {
+    "divergence": parse_bool(div_s),
+    "scale": parse_opt_float(scale_s),
+    "geometry": parse_bool(geo_s),
+    "beam_centre": parse_bool(bc_s),
+    "index": parse_opt_float(idx_s),
+    "resolution": parse_opt_reso(reso_s),
+}
+reasons = []
+ok = refine_file(xds_inp, params, failure_reasons=reasons)
+with open(os.path.join(target_dir, "autolei_refine_prep.json"), "w", encoding="utf-8") as fh:
+    json.dump({"ok": ok, "params": params, "reasons": reasons}, fh, indent=2)
+if not ok:
+    sys.stderr.write(f"Refine skipped/failed for {target_dir}: {reasons}\n")
+    sys.exit(1)
+PYEOF
+      sync_xds_threads "${target_dir}"
+      run_exec autolei-process --json xds-run "${target_dir}" --no-excel --cell \
+        &gt; "${target_dir}/autolei_run.json"
+      ;;
+    xds)
+      local cell_flag=()
+      if [[ "${USE_CELL_MODE}" == "true" ]]; then
+        cell_flag+=(--cell)
+      fi
+      run_exec autolei-process --json xds-run "${target_dir}" --no-excel ${cell_flag[@]+"${cell_flag[@]}"} \
+        &gt; "${target_dir}/autolei_run.json"
+      ;;
+    *)
+      echo "ERROR: Invalid PARALLEL_MODE '${mode}'. Expected 'xds', 'geometry', or 'refine'." &gt;&amp;2
+      return 2
+      ;;
+  esac
+}
+
+sync_stage_back() {
+  local stage_xds="$1"
+  local dest_xds="$2"
+  # Copy logs/outputs back even on failure, excluding raw images and transient writer lock
+  rsync -a --exclude='*.img' --exclude='*.IMG' --exclude='.autolei-writer.lock' "${stage_xds}/" "${dest_xds}/"
+  # Remove stale previous-round outputs on /scratch if AutoLEI archived them away inside stage_xds
+  local artifact
+  for artifact in XDS_ASCII.HKL CORRECT.LP STATISTICS.JSON GXPARM.XDS XPARM.XDS INTEGRATE.HKL INTEGRATE.LP SPOT.XDS IDXREF.LP INIT.LP DEFPIX.LP XYCORR.LP COLSPOT.LP; do
+    if [[ ! -e "${stage_xds}/${artifact}" &amp;&amp; -e "${dest_xds}/${artifact}" ]]; then
+      rm -f "${dest_xds}/${artifact}"
+    fi
+  done
+}
+
+echo "[Rank ${RANK_ID} @ $(hostname)] Starting (${PARALLEL_MODE:-xds}, jobs=${XDS_MAX_JOB}x${XDS_PROCS_PER_JOB}t): ${DATASET_DIR}"
+START_TS="$(date +%s)"
+RC=0
+
+if [[ "${USE_FAST_STAGE}" == "true" ]]; then
+  XDS_INP_FILE="${DATASET_DIR}/XDS.INP"
+  REL_IMG_DIR=""
+  if [[ -f "${XDS_INP_FILE}" ]]; then
+    REL_IMG_DIR="$(run_exec python3 - "${XDS_INP_FILE}" &lt;&lt;'PYEOF'
+import os, re, sys
+from pathlib import Path
+text = Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace")
+for line in text.splitlines():
+    stripped = line.lstrip()
+    if stripped.startswith("!"):
+        continue
+    m = re.match(r"^NAME_TEMPLATE_OF_DATA_FRAMES\s*=\s*([^!\r\n]+)", stripped, re.IGNORECASE)
+    if m:
+        val = m.group(1).strip().split()[0]
+        d = os.path.normpath(os.path.dirname(val))
+        if d.startswith(".."):
+            print(d)
+        break
+PYEOF
+    )"
+  fi
+
+  if [[ -n "${REL_IMG_DIR}" ]]; then
+    # Count leading '..' hops so relative paths like ../data or ../SMV/data or ../../img work without copying sibling crystals
+    HOPS=0
+    tmp_rel="${REL_IMG_DIR}"
+    while [[ "${tmp_rel}" == ".." || "${tmp_rel}" == ../* ]]; do
+      HOPS=$((HOPS + 1))
+      if [[ "${tmp_rel}" == ".." ]]; then
+        tmp_rel=""
+      else
+        tmp_rel="${tmp_rel#../}"
+      fi
+    done
+    STAGE_XDS="${RANK_TMP}/stage"
+    for ((h = 1; h &lt;= HOPS; h++)); do
+      STAGE_XDS="${STAGE_XDS}/d${h}"
+    done
+    STAGE_XDS="${STAGE_XDS}/$(basename "${DATASET_DIR}")"
+    mkdir -p "${STAGE_XDS}"
+
+    SRC_IMG_DIR="$(cd "${DATASET_DIR}" &amp;&amp; cd "${REL_IMG_DIR}" 2&gt;/dev/null &amp;&amp; pwd || true)"
+    if [[ -n "${SRC_IMG_DIR}" &amp;&amp; -d "${SRC_IMG_DIR}" ]]; then
+      STAGE_IMG_DIR="$(cd "${STAGE_XDS}" &amp;&amp; mkdir -p "${REL_IMG_DIR}" &amp;&amp; cd "${REL_IMG_DIR}" &amp;&amp; pwd)"
+      rsync -a --exclude='*/' "${SRC_IMG_DIR}/" "${STAGE_IMG_DIR}/"
+    fi
+    rsync -a "${DATASET_DIR}/" "${STAGE_XDS}/"
+    set +e
+    run_dataset_mode "${STAGE_XDS}"
+    RC=$?
+    set -e
+    sync_stage_back "${STAGE_XDS}" "${DATASET_DIR}"
+  else
+    STAGE_DIR="${RANK_TMP}/dataset"
+    mkdir -p "${STAGE_DIR}"
+    rsync -a "${DATASET_DIR}/" "${STAGE_DIR}/"
+    set +e
+    run_dataset_mode "${STAGE_DIR}"
+    RC=$?
+    set -e
+    sync_stage_back "${STAGE_DIR}" "${DATASET_DIR}"
+  fi
+else
+  set +e
+  run_dataset_mode "${DATASET_DIR}"
+  RC=$?
+  set -e
+fi
+
+END_TS="$(date +%s)"
+if [[ "${RC}" -ne 0 ]]; then
+  echo "[Rank ${RANK_ID} @ $(hostname)] FAILED (rc=${RC}) ${DATASET_DIR} in $((END_TS - START_TS))s" &gt;&amp;2
+  mkdir -p "${LOG_DIR}"
+  printf '%s\trc=%d\tmode=%s\n' "${DATASET_DIR}" "${RC}" "${PARALLEL_MODE:-xds}" &gt;&gt; "${FAIL_SHARD}"
+  if [[ "${CONTINUE_ON_DATASET_FAILURE}" == "true" ]]; then
+    exit 0
+  fi
+  exit "${RC}"
+fi
+
+echo "[Rank ${RANK_ID} @ $(hostname)] Finished ${DATASET_DIR} in $((END_TS - START_TS))s"</code></pre></div>
+      </div>
+
+      <div class="tab-panel" id="ex-prep">
+        <div class="code-wrap"><button class="copy-btn" type="button">Copy</button><pre><code>#!/bin/bash
+# ==============================================================================
+# Step 1 (Login Node or Stage 0): Discover XDS.INP datasets &amp; generate tasks.txt
+# ==============================================================================
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" &amp;&amp; pwd)"
+# shellcheck source=config.env
+source "${SCRIPT_DIR}/config.env"
+
+PROJECT_DIR="${PROJECT_DIR%/}"
+if [[ ! -d "${PROJECT_DIR}" ]]; then
+  echo "ERROR: PROJECT_DIR does not exist: ${PROJECT_DIR}" &gt;&amp;2
+  exit 1
+fi
+mkdir -p "${LOG_DIR}"
+
+WORKER_SCRIPT="${SCRIPT_DIR}/run_one_dataset.sh"
+[[ -x "${WORKER_SCRIPT}" ]] || chmod +x "${WORKER_SCRIPT}"
+
+# POSIX single-quote helper (Bash 4.3+ / 5.x safe for paths containing single quotes)
+sh_quote() {
+  local s="$1"
+  local sq="'"
+  local rep="'\\''"
+  printf "'%s'" "${s//"$sq"/$rep}"
+}
+
+# Optional: generate XDS.INP files if --generate is passed
+if [[ "${1:-}" == "--generate" ]]; then
+  if [[ ! -f "${SETTINGS_TXT}" ]]; then
+    echo "ERROR: SETTINGS_TXT not found: ${SETTINGS_TXT}" &gt;&amp;2
+    exit 1
+  fi
+  echo "[1/2] Generating XDS.INP files from ${SETTINGS_TXT} ..."
+  GEN_TMP="$(mktemp -d "${TMPDIR:-/tmp}/autolei_gen_XXXXXX")"
+  trap 'rm -rf "${GEN_TMP}"' EXIT
+  mkdir -p "${GEN_TMP}/config" "${GEN_TMP}/data"
+
+  XDS_PROCS_PER_JOB=$(( NCORES_PER_TASK / XDS_MAX_JOB ))
+  if (( XDS_PROCS_PER_JOB &lt; 1 )); then
+    XDS_PROCS_PER_JOB=1
+  fi
+
+  export AUTOLEI_CONFIG_HOME="${GEN_TMP}/config"
+  export AUTOLEI_DATA_HOME="${GEN_TMP}/data"
+  export AUTOLEI_SETTINGS="${GEN_TMP}/setting.ini"
+  export QT_QPA_PLATFORM=offscreen
+  export MPLBACKEND=Agg
+  export PATH="${XDS_BIN_DIR}:${PATH}"
+
+  cat &gt; "${AUTOLEI_SETTINGS}" &lt;&lt;EOF
+[General]
+window_scaling = False
+multi-process = True
+max_core = ${NCORES_PER_TASK}
+path_filter = ${PATH_FILTER}
+
+[XDSInput]
+max_core = ${XDS_PROCS_PER_JOB}
+max_job = ${XDS_MAX_JOB}
+use_relative_path = True
+EOF
+
+  PF_FLAG=()
+  if [[ "${PATH_FILTER}" == "true" ]]; then
+    PF_FLAG+=(--path-filter)
+  fi
+
+  if [[ "${USE_SINGULARITY}" == "true" ]]; then
+    export SINGULARITY_CACHEDIR="${GEN_TMP}/singularity_cache"
+    mkdir -p "${SINGULARITY_CACHEDIR}"
+    module load "${MODULE_SINGULARITY}"
+    singularity exec --bind "/scratch,/g/data,${GEN_TMP}" \
+      --env "QT_QPA_PLATFORM=offscreen" \
+      --env "MPLBACKEND=Agg" \
+      --env "AUTOLEI_CONFIG_HOME=${AUTOLEI_CONFIG_HOME}" \
+      --env "AUTOLEI_DATA_HOME=${AUTOLEI_DATA_HOME}" \
+      --env "AUTOLEI_SETTINGS=${AUTOLEI_SETTINGS}" \
+      --env "PREPEND_PATH=${XDS_BIN_DIR}" \
+      "${SIF_IMAGE}" \
+      autolei-process xds-generate "${PROJECT_DIR}" --settings "${SETTINGS_TXT}" ${PF_FLAG[@]+"${PF_FLAG[@]}"}
+  else
+    module unload python3 &gt;/dev/null 2&gt;&amp;1 || true
+    module load "${MODULE_PYTHON}"
+    # shellcheck disable=SC1091
+    source "${AUTOLEI_VENV}/bin/activate"
+    autolei-process xds-generate "${PROJECT_DIR}" --settings "${SETTINGS_TXT}" ${PF_FLAG[@]+"${PF_FLAG[@]}"}
+  fi
+fi
+
+echo "Scanning for XDS.INP datasets under: ${PROJECT_DIR}"
+
+# Build tasks.txt safely (excluding backup/trash/trial dirs; POSIX-quoted; rejecting nested XDS.INP pairs)
+DISCOVERED_DIRS=()
+while IFS= read -r -d '' xds_inp; do
+  ds_dir="$(dirname "${xds_inp}")"
+  if [[ -f "${ds_dir}/.autolei-correct-comparison" ]]; then
+    continue
+  fi
+  if [[ "${PATH_FILTER}" == "true" &amp;&amp; "${ds_dir}" != "${PROJECT_DIR}" ]]; then
+    rel="${ds_dir#"${PROJECT_DIR}"/}"
+    if [[ "${rel}" == .* || "${rel}" == */.* || "${rel}" == *!* ]]; then
+      continue
+    fi
+  fi
+  DISCOVERED_DIRS+=("${ds_dir}")
+done &lt; &lt;(
+  find "${PROJECT_DIR}" \
+    \( -name ".autolei-trash" -o -name ".autolei-backups" -o -name ".autolei_pbs_*" -o -name "merge_old*" \) -prune -o \
+    -type f -name "XDS.INP" -print0 \
+  | sort -z -V
+)
+
+# Guard against nested XDS.INP directories (which would cause WorkspaceBusy lock collisions across MPI workers)
+: &gt; "${TASKS_FILE}"
+COUNT=0
+for ds_dir in ${DISCOVERED_DIRS[@]+"${DISCOVERED_DIRS[@]}"}; do
+  is_parent=false
+  for other_dir in ${DISCOVERED_DIRS[@]+"${DISCOVERED_DIRS[@]}"}; do
+    if [[ "${other_dir}" == "${ds_dir}/"* ]]; then
+      is_parent=true
+      echo "WARNING: Skipping parent directory with nested XDS.INP children to prevent lock collisions: ${ds_dir}" &gt;&amp;2
+      break
+    fi
+  done
+  if [[ "${is_parent}" == "true" ]]; then
+    continue
+  fi
+  printf '%s %s %s\n' \
+    "$(sh_quote "${WORKER_SCRIPT}")" \
+    "$(sh_quote "${ds_dir}")" \
+    "$(sh_quote "${SCRIPT_DIR}/config.env")" &gt;&gt; "${TASKS_FILE}"
+  COUNT=$((COUNT + 1))
+done
+
+if [[ "${COUNT}" -eq 0 ]]; then
+  echo "ERROR: No XDS.INP files found under ${PROJECT_DIR}." &gt;&amp;2
+  echo "Tip: run './01_prepare_tasks.sh --generate' first if you have Input_parameters.txt." &gt;&amp;2
+  exit 1
+fi
+
+echo "Generated ${TASKS_FILE} with ${COUNT} dataset tasks."
+echo "Preview (first 5 tasks):"
+head -n 5 "${TASKS_FILE}"</code></pre></div>
+      </div>
+
+      <div class="tab-panel" id="ex-submit">
+        <div class="code-wrap"><button class="copy-btn" type="button">Copy</button><pre><code>#!/bin/bash
+# ==============================================================================
+# One-Command Launcher for NCI Gadi
+# Usage:
+#   ./submit_pipeline.sh                  # Stage 1 (Parallel XDS/Refine) -&gt; Stage 2 (Post-Merge)
+#   ./submit_pipeline.sh --with-convert   # Stage 0 (Convert) -&gt; Stage 1 -&gt; Stage 2
+#   ./submit_pipeline.sh --apply-cell     # Run CellCorr first, then Stage 1 -&gt; Stage 2
+#   ./submit_pipeline.sh --stage2-only    # Submit Stage 2 (Post-Merge/Cluster/Merge/SHELX) only
+# ==============================================================================
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" &amp;&amp; pwd)"
+# shellcheck source=config.env
+source "${SCRIPT_DIR}/config.env"
+
+PROJECT_DIR="${PROJECT_DIR%/}"
+
+WITH_CONVERT=false
+APPLY_CELL=false
+STAGE2_ONLY=false
+
+for arg in "$@"; do
+  case "${arg}" in
+    --with-convert) WITH_CONVERT=true ;;
+    --apply-cell)   APPLY_CELL=true ;;
+    --stage2-only)  STAGE2_ONLY=true ;;
+    -h|--help)
+      sed -n '2,9p' "$0"
+      exit 0
+      ;;
+    *)
+      echo "Unknown option: ${arg}" &gt;&amp;2
+      exit 1
+      ;;
+  esac
+done
+
+# Validate mutually exclusive options
+if [[ "${STAGE2_ONLY}" == "true" &amp;&amp; ( "${WITH_CONVERT}" == "true" || "${APPLY_CELL}" == "true" ) ]]; then
+  echo "ERROR: --stage2-only cannot be combined with --with-convert or --apply-cell." &gt;&amp;2
+  exit 1
+fi
+if [[ "${WITH_CONVERT}" == "true" &amp;&amp; "${APPLY_CELL}" == "true" ]]; then
+  echo "ERROR: --with-convert (Round 1) and --apply-cell (Round 2) cannot be combined." &gt;&amp;2
+  exit 1
+fi
+
+# Preflight validation before consuming queue time
+if [[ "${PBS_PROJECT}" == "ab12" ]]; then
+  echo "ERROR: Please replace placeholder PBS_PROJECT=\"ab12\" in config.env with your NCI project code." &gt;&amp;2
+  exit 1
+fi
+
+if [[ "${PBS_QUEUE}" == "iointensive" || "${CONVERT_QUEUE}" == "iointensive" ]]; then
+  echo "ERROR: On NCI Gadi, 'iointensive' is a PBS resource (-l iointensive=N), not a queue." &gt;&amp;2
+  echo "Set PBS_QUEUE=\"normal\" (or \"normalsr\") and USE_IOINTENSIVE=true in config.env." &gt;&amp;2
+  exit 1
+fi
+
+if [[ ! -d "${PROJECT_DIR}" ]]; then
+  echo "ERROR: PROJECT_DIR does not exist: ${PROJECT_DIR}" &gt;&amp;2
+  exit 1
+fi
+mkdir -p "${LOG_DIR}"
+RUN_STAMP="$(date +%Y%m%d_%H%M%S)"
+
+if [[ "${STAGE2_ONLY}" == "true" ]]; then
+  echo "Submitting Stage 2 only: ${POST_NCPUS} cores, ${POST_MEM} on queue '${PBS_QUEUE}'..."
+  JOB2=$(qsub \
+    -P "${PBS_PROJECT}" \
+    -q "${PBS_QUEUE}" \
+    -l "ncpus=${POST_NCPUS},mem=${POST_MEM},jobfs=${POST_JOBFS},walltime=${WALLTIME_POST},storage=${PBS_STORAGE}" \
+    -v "AUTOLEI_SCRIPT_DIR=${SCRIPT_DIR}" \
+    -o "${LOG_DIR}/post_merge_${RUN_STAMP}.log" \
+    "${SCRIPT_DIR}/03_gadi_post_merge.pbs")
+  echo "  -&gt; Stage 2 Job ID: ${JOB2}"
+  exit 0
+fi
+
+# Validate queue geometry &amp; thread divisibility before submitting
+# Note: NCI Gadi caps requestable PBS mem per node at 190GB (normal/express, 192GB phys)
+# and 500GB (normalsr/expresssr, 512GiB phys) to reserve OS overhead.
+case "${PBS_QUEUE}" in
+  normalsr*|expresssr*)
+    CORES_PER_NODE=104
+    MEM_PER_NODE_GB=500
+    ;;
+  normal*|express*)
+    CORES_PER_NODE=48
+    MEM_PER_NODE_GB=190
+    ;;
+  *)
+    CORES_PER_NODE=48
+    MEM_PER_NODE_GB=190
+    ;;
+esac
+
+case "${PARALLEL_MODE}" in
+  xds|geometry|refine) ;;
+  *)
+    echo "ERROR: Invalid PARALLEL_MODE '${PARALLEL_MODE}' in config.env. Expected 'xds', 'geometry', or 'refine'." &gt;&amp;2
+    exit 1
+    ;;
+esac
+
+if (( NODES &lt; 1 )); then
+  echo "ERROR: NODES (${NODES}) must be &gt;= 1." &gt;&amp;2
+  exit 1
+fi
+
+if (( CORES_PER_NODE % NCORES_PER_TASK != 0 )); then
+  echo "ERROR: NCORES_PER_TASK (${NCORES_PER_TASK}) must evenly divide CORES_PER_NODE (${CORES_PER_NODE}) for queue '${PBS_QUEUE}'." &gt;&amp;2
+  exit 1
+fi
+
+if (( XDS_MAX_JOB &lt; 1 || XDS_MAX_JOB &gt; NCORES_PER_TASK )); then
+  echo "ERROR: XDS_MAX_JOB (${XDS_MAX_JOB}) must be between 1 and NCORES_PER_TASK (${NCORES_PER_TASK})." &gt;&amp;2
+  exit 1
+fi
+
+# Validate per-node jobfs limit (1-400GB/node) and multiply by NODES for Gadi's multi-node -l jobfs=
+if [[ ! "${JOBFS_XDS}" =~ ^([0-9]+)[Gg][Bb]$ ]]; then
+  echo "ERROR: JOBFS_XDS (${JOBFS_XDS}) must use '&lt;N&gt;GB' format (e.g., '100GB', per-node cap 400GB)." &gt;&amp;2
+  exit 1
+fi
+JOBFS_PER_NODE="${BASH_REMATCH[1]}"
+if (( JOBFS_PER_NODE &lt; 1 || JOBFS_PER_NODE &gt; 400 )); then
+  echo "ERROR: JOBFS_XDS (${JOBFS_XDS}) must be between 1GB and 400GB per node on Gadi." &gt;&amp;2
+  echo "Tip: Keep JOBFS_XDS &lt;= 400GB/node, or enable USE_IOINTENSIVE=true for larger ephemeral NVMe staging." &gt;&amp;2
+  exit 1
+fi
+TOTAL_JOBFS="$(( NODES * JOBFS_PER_NODE ))GB"
+
+# Optional Stage 0: Raw Image Conversion (MRC / EMD / NXS -&gt; SMV)
+STAGE1_DEP=()
+if [[ "${WITH_CONVERT}" == "true" ]]; then
+  if [[ "${CONVERT_GENERATE_XDS}" == "true" &amp;&amp; ! -f "${SETTINGS_TXT}" ]]; then
+    echo "ERROR: CONVERT_GENERATE_XDS=true but SETTINGS_TXT not found: ${SETTINGS_TXT}" &gt;&amp;2
+    exit 1
+  fi
+  STAGE0_RES="ncpus=${CONVERT_NCPUS},mem=${CONVERT_MEM},jobfs=${CONVERT_JOBFS},walltime=${WALLTIME_CONVERT},storage=${PBS_STORAGE}"
+  if [[ "${CONVERT_USE_IOINTENSIVE}" == "true" ]]; then
+    STAGE0_RES="${STAGE0_RES},iointensive=1"
+  fi
+  echo "Submitting Stage 0 (Convert ${CONVERT_FORMAT}): ${CONVERT_NCPUS} cores, ${CONVERT_MEM} on queue '${CONVERT_QUEUE}'..."
+  JOB0=$(qsub \
+    -P "${PBS_PROJECT}" \
+    -q "${CONVERT_QUEUE}" \
+    -l "${STAGE0_RES}" \
+    -v "AUTOLEI_SCRIPT_DIR=${SCRIPT_DIR}" \
+    -o "${LOG_DIR}/convert_${CONVERT_FORMAT}_${RUN_STAMP}.log" \
+    "${SCRIPT_DIR}/00_gadi_convert.pbs")
+  echo "  -&gt; Stage 0 Job ID: ${JOB0}"
+  STAGE1_DEP=(-W "depend=afterok:${JOB0}")
+else
+  if [[ "${APPLY_CELL}" == "true" ]]; then
+    if [[ "${USE_CELL_MODE}" != "true" &amp;&amp; "${PARALLEL_MODE}" == "xds" ]]; then
+      echo "WARNING: --apply-cell was requested while USE_CELL_MODE=false and PARALLEL_MODE=xds (Round 2 normally sets USE_CELL_MODE=true)." &gt;&amp;2
+    fi
+    bash "${SCRIPT_DIR}/02b_apply_cell_corr.sh"
+  fi
+  if [[ ! -s "${TASKS_FILE}" ]]; then
+    echo "tasks.txt not found; running 01_prepare_tasks.sh ..."
+    bash "${SCRIPT_DIR}/01_prepare_tasks.sh"
+  fi
+fi
+
+TOTAL_NCPUS=$(( NODES * CORES_PER_NODE ))
+TOTAL_MEM="$(( NODES * MEM_PER_NODE_GB ))GB"
+STAGE1_RES="ncpus=${TOTAL_NCPUS},mem=${TOTAL_MEM},jobfs=${TOTAL_JOBFS},walltime=${WALLTIME_XDS},storage=${PBS_STORAGE}"
+if [[ "${USE_IOINTENSIVE}" == "true" ]]; then
+  STAGE1_RES="${STAGE1_RES},iointensive=${IOINTENSIVE_UNITS}"
+fi
+
+echo "Submitting Stage 1 (${PARALLEL_MODE}): ${NODES} node(s) = ${TOTAL_NCPUS} cores, ${TOTAL_MEM}, jobfs=${TOTAL_JOBFS} (${JOBFS_PER_NODE}GB/node) on queue '${PBS_QUEUE}' (iointensive=${USE_IOINTENSIVE})..."
+JOB1=$(qsub \
+  -P "${PBS_PROJECT}" \
+  -q "${PBS_QUEUE}" \
+  -l "${STAGE1_RES}" \
+  ${STAGE1_DEP[@]+"${STAGE1_DEP[@]}"} \
+  -v "AUTOLEI_SCRIPT_DIR=${SCRIPT_DIR}" \
+  -o "${LOG_DIR}/xds_parallel_${RUN_STAMP}.log" \
+  "${SCRIPT_DIR}/02_gadi_xds_parallel.pbs")
+
+echo "  -&gt; Stage 1 Job ID: ${JOB1}"
+
+echo "Submitting Stage 2 (Post-Merge, depends on afterok:${JOB1}): ${POST_NCPUS} cores, ${POST_MEM}..."
+JOB2=$(qsub \
+  -P "${PBS_PROJECT}" \
+  -q "${PBS_QUEUE}" \
+  -l "ncpus=${POST_NCPUS},mem=${POST_MEM},jobfs=${POST_JOBFS},walltime=${WALLTIME_POST},storage=${PBS_STORAGE}" \
+  -W "depend=afterok:${JOB1}" \
+  -v "AUTOLEI_SCRIPT_DIR=${SCRIPT_DIR}" \
+  -o "${LOG_DIR}/post_merge_${RUN_STAMP}.log" \
+  "${SCRIPT_DIR}/03_gadi_post_merge.pbs")
+
+echo "  -&gt; Stage 2 Job ID: ${JOB2}"
+echo ""
+echo "Monitor jobs with:"
+echo "  qstat -u ${USER}"
+echo "  qstat -xf ${JOB1}"</code></pre></div>
+      </div>
+
+      <div class="tab-panel" id="ex-def">
+        <div class="code-wrap"><button class="copy-btn" type="button">Copy</button><pre><code>Bootstrap: docker
+From: python:3.12-slim-bookworm
+
+%labels
+    Author AutoLEI-Gadi-Kit
+    Description Headless AutoLEI container for NCI Gadi (XDS binaries mounted from /g/data at runtime)
+
+%post
+    apt-get update &amp;&amp; apt-get install -y --no-install-recommends \
+        libegl1 \
+        libgl1 \
+        libglib2.0-0 \
+        libfontconfig1 \
+        libdbus-1-3 \
+        libx11-6 \
+        libxrender1 \
+        libxi6 \
+        libxkbcommon-x11-0 \
+        libxcb-cursor0 \
+        libxcb-xinerama0 \
+        libgomp1 \
+        libgfortran5 \
+        rsync \
+        &amp;&amp; rm -rf /var/lib/apt/lists/*
+
+    python3 -m pip install --no-cache-dir --upgrade pip
+    python3 -m pip install --no-cache-dir "autolei&gt;=1.1.0"
+
+%environment
+    export QT_QPA_PLATFORM=offscreen
+    export MPLBACKEND=Agg
+    export LC_ALL=C.UTF-8
+    export LANG=C.UTF-8
+
+%runscript
+    exec autolei-process "$@"</code></pre></div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<script>
+(function () {
+  // Theme toggle (guarded against restricted file:// localStorage)
+  const root = document.documentElement;
+  const themeBtn = document.getElementById("themeToggle");
+  try {
+    if (localStorage.getItem("autolei_gadi_theme") === "dark") {
+      root.setAttribute("data-theme", "dark");
+    }
+  } catch (_e) {}
+  themeBtn.addEventListener("click", function () {
+    const dark = root.getAttribute("data-theme") === "dark";
+    if (dark) {
+      root.removeAttribute("data-theme");
+      try { localStorage.setItem("autolei_gadi_theme", "light"); } catch (_e) {}
+    } else {
+      root.setAttribute("data-theme", "dark");
+      try { localStorage.setItem("autolei_gadi_theme", "dark"); } catch (_e) {}
+    }
+  });
+
+  // Copy buttons (with textarea fallback for file:// / restricted browsers)
+  function copyText(text) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      return navigator.clipboard.writeText(text).catch(function () { return fallbackCopy(text); });
+    }
+    return fallbackCopy(text);
+  }
+  function fallbackCopy(text) {
+    return new Promise(function (resolve, reject) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        const ok = document.execCommand("copy");
+        document.body.removeChild(ta);
+        if (ok) resolve(); else reject(new Error("copy failed"));
+      } catch (err) {
+        document.body.removeChild(ta);
+        reject(err);
+      }
+    });
+  }
+  document.querySelectorAll(".copy-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      const code = btn.parentElement.querySelector("pre").innerText;
+      copyText(code).then(function () {
+        btn.textContent = "Copied";
+        btn.classList.add("copied");
+        setTimeout(function () { btn.textContent = "Copy"; btn.classList.remove("copied"); }, 1600);
+      }).catch(function () {
+        btn.textContent = "Select & Copy";
+        setTimeout(function () { btn.textContent = "Copy"; }, 1800);
+      });
+    });
+  });
+
+  // Scoped tabs (supports multiple independent tab groups per page)
+  document.querySelectorAll(".tab-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      const target = btn.dataset.tab;
+      const group = btn.closest(".step-card, .card");
+      group.querySelectorAll(".tab-btn").forEach(function (b) { b.classList.remove("active"); });
+      group.querySelectorAll(".tab-panel").forEach(function (p) { p.classList.remove("active"); });
+      btn.classList.add("active");
+      document.getElementById(target).classList.add("active");
+    });
+  });
+
+  // Scoped accordion Expand All / Collapse All controls
+  document.querySelectorAll(".acc-ctrl").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      const panel = btn.closest(".tab-panel, .card");
+      const open = btn.dataset.acc === "expand";
+      panel.querySelectorAll("details.cli-acc").forEach(function (d) { d.open = open; });
+    });
+  });
+
+  // Interactive Gadi Calculator (Official NCI Gadi limits from opus.nci.org.au)
+  const qEl = document.getElementById("cQueue");
+  const nEl = document.getElementById("cNodes");
+  const tEl = document.getElementById("cThreads");
+  const dEl = document.getElementById("cDatasets");
+  const ioEl = document.getElementById("cIO");
+
+  const QUEUE_META = {
+    normal:    { cores: 48,  mem: 190, numa: 12, maxNodes: 432, su: 2, threads: [6, 8, 12, 16, 24, 48] },
+    express:   { cores: 48,  mem: 190, numa: 12, maxNodes: 66,  su: 6, threads: [6, 8, 12, 16, 24, 48] },
+    normalsr:  { cores: 104, mem: 500, numa: 13, maxNodes: 100, su: 2, threads: [8, 13, 26, 52, 104] },
+    expresssr: { cores: 104, mem: 500, numa: 13, maxNodes: 20,  su: 6, threads: [8, 13, 26, 52, 104] }
+  };
+
+  function populateThreads() {
+    const q = qEl.value;
+    const meta = QUEUE_META[q] || QUEUE_META.normal;
+    nEl.max = String(meta.maxNodes);
+    const opts = meta.threads;
+    const prev = parseInt(tEl.value, 10);
+    tEl.innerHTML = "";
+    opts.forEach(function (v) {
+      const o = document.createElement("option");
+      o.value = String(v);
+      const tag = (v <= meta.numa && meta.numa % v === 0) ? " (NUMA-aligned)" : "";
+      o.textContent = v + " cores / dataset" + tag;
+      if (v === prev || (!opts.includes(prev) && v === meta.numa)) o.selected = true;
+      tEl.appendChild(o);
+    });
+  }
+
+  function updateCalc() {
+    const q = qEl.value;
+    const meta = QUEUE_META[q] || QUEUE_META.normal;
+    const coresPerNode = meta.cores;
+    const memPerNode = meta.mem;
+    const coresPerNuma = meta.numa;
+    const nodes = Math.max(1, Math.min(meta.maxNodes, Math.floor(Number(nEl.value)) || 1));
+    const threads = parseInt(tEl.value, 10) || meta.numa;
+    const datasets = Math.max(1, Math.floor(Number(dEl.value)) || 1);
+    const useIO = ioEl.value === "true";
+
+    const totalCpus = nodes * coresPerNode;
+    const totalMem = nodes * memPerNode;
+    const totalJobfs = nodes * 100;
+    const ppr = Math.floor(coresPerNode / threads);
+    const workers = nodes * ppr;
+    const waves = Math.ceil(datasets / workers);
+    const mapBy = (threads <= coresPerNuma && coresPerNuma % threads === 0)
+      ? "ppr:" + (coresPerNuma / threads) + ":NUMA:PE=" + threads
+      : "ppr:" + ppr + ":node:PE=" + threads;
+
+    document.getElementById("mCpus").textContent = totalCpus + " cores";
+    document.getElementById("mMem").textContent = totalMem + " GB";
+    document.getElementById("mWorkers").textContent = workers + " (" + ppr + "/node)";
+    document.getElementById("mWaves").textContent = waves + (waves === 1 ? " wave" : " waves");
+
+    const st = document.getElementById("calcStatus");
+    if (workers > datasets) {
+      st.className = "calc-status calc-err";
+      st.textContent = "Warning: Concurrent workers (" + workers + ") exceed total datasets (" + datasets + "), leaving " + (workers - datasets) + " worker(s) idle. Reduce NODES to save Gadi SU (" + meta.su + " SU/core-hr).";
+    } else {
+      st.className = "calc-status calc-ok";
+      st.textContent = "Well-balanced (" + meta.su + " SU/core-hr): " + ppr + " datasets/node x " + threads + " cores (--map-by " + mapBy + "), completing " + datasets + " datasets in ~" + waves + (waves === 1 ? " wave." : " waves.");
+    }
+
+    const ioLines = useIO
+      ? 'USE_IOINTENSIVE=true\nIOINTENSIVE_UNITS=1\nUSE_FAST_STAGE=true\n'
+      : 'USE_IOINTENSIVE=false\nJOBFS_XDS="100GB"  # per-node SSD (max 400GB/node; multiplied by NODES -> ' + totalJobfs + 'GB total)\n';
+    const ioFlag = useIO ? ",iointensive=1" : "";
+    document.getElementById("calcSnippet").textContent =
+      'PBS_QUEUE="' + q + '"\n' +
+      'NODES=' + nodes + '\n' +
+      'NCORES_PER_TASK=' + threads + '\n' +
+      'XDS_MAX_JOB=1\n' +
+      ioLines +
+      '# -> Automatically requests: -q ' + q + ' -l ncpus=' + totalCpus + ',mem=' + totalMem + 'GB,jobfs=' + totalJobfs + 'GB' + ioFlag + ' (' + workers + ' workers)';
+  }
+
+  qEl.addEventListener("change", function () { populateThreads(); updateCalc(); });
+  nEl.addEventListener("input", updateCalc);
+  tEl.addEventListener("change", updateCalc);
+  dEl.addEventListener("input", updateCalc);
+  ioEl.addEventListener("change", updateCalc);
+  populateThreads();
+  updateCalc();
+})();
+</script>
+</body>
+</html>

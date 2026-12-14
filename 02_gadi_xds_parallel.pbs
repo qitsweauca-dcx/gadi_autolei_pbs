@@ -1,0 +1,166 @@
+#!/bin/bash
+# ==============================================================================
+# Stage 1 (PBS Pro on NCI Gadi): Multi-Node Hybrid OpenMPI (nci-parallel) + OpenMP
+# ==============================================================================
+# Normally submitted via ./submit_pipeline.sh (which injects -P, -q, -l flags
+# from config.env). Default directives below serve as safe fallbacks.
+#PBS -N autolei_xds_par
+#PBS -l walltime=02:00:00
+#PBS -l wd
+#PBS -j oe
+
+set -euo pipefail
+
+ACTUAL_PBS_QUEUE="${PBS_QUEUE:-}"
+SCRIPT_DIR="${AUTOLEI_SCRIPT_DIR:-$PBS_O_WORKDIR}"
+# shellcheck source=config.env
+source "${SCRIPT_DIR}/config.env"
+QUEUE_NAME="${ACTUAL_PBS_QUEUE:-${PBS_QUEUE}}"
+
+module purge
+if [[ -n "${MODULE_OPENMPI}" ]]; then
+  module load "${MODULE_OPENMPI}"
+fi
+# On Gadi, nci-parallel automatically loads its matched OpenMPI module
+module load "${MODULE_NCI_PARALLEL}"
+
+if [[ "${USE_SINGULARITY}" == "true" ]]; then
+  module load "${MODULE_SINGULARITY}"
+else
+  module load "${MODULE_PYTHON}"
+  # shellcheck disable=SC1091
+  source "${AUTOLEI_VENV}/bin/activate"
+fi
+
+export PATH="${XDS_BIN_DIR}:${PATH}"
+export QT_QPA_PLATFORM=offscreen
+export MPLBACKEND=Agg
+
+# Determine physical cores per node & per NUMA domain for Gadi compute queues
+case "${QUEUE_NAME}" in
+  normalsr*|expresssr*)
+    CORES_PER_NODE=104
+    CORES_PER_NUMA=13
+    ;;
+  *)
+    CORES_PER_NODE=48
+    CORES_PER_NUMA=12
+    ;;
+esac
+
+case "${PARALLEL_MODE}" in
+  xds|geometry|refine) ;;
+  *)
+    echo "ERROR: Invalid PARALLEL_MODE '${PARALLEL_MODE}'. Expected 'xds', 'geometry', or 'refine'." >&2
+    exit 1
+    ;;
+esac
+
+TOTAL_CPUS="${PBS_NCPUS:-${NCORES_PER_TASK}}"
+if (( TOTAL_CPUS % NCORES_PER_TASK != 0 )); then
+  echo "ERROR: PBS_NCPUS (${TOTAL_CPUS}) must be a multiple of NCORES_PER_TASK (${NCORES_PER_TASK})." >&2
+  exit 1
+fi
+if (( TOTAL_CPUS > CORES_PER_NODE && CORES_PER_NODE % NCORES_PER_TASK != 0 )); then
+  echo "ERROR: For multi-node jobs, NCORES_PER_TASK (${NCORES_PER_TASK}) must evenly divide CORES_PER_NODE (${CORES_PER_NODE}) for queue '${QUEUE_NAME}'." >&2
+  exit 1
+fi
+
+if [[ ! -s "${TASKS_FILE}" ]]; then
+  echo "ERROR: TASKS_FILE is missing or empty: ${TASKS_FILE}" >&2
+  echo "Run ./01_prepare_tasks.sh first." >&2
+  exit 1
+fi
+
+HEAD_CORES=$(( TOTAL_CPUS < CORES_PER_NODE ? TOTAL_CPUS : CORES_PER_NODE ))
+PPR=$(( HEAD_CORES / NCORES_PER_TASK ))
+if (( PPR < 1 )); then
+  PPR=1
+fi
+NTASKS=$(( TOTAL_CPUS / NCORES_PER_TASK ))
+NUM_DATASETS="$(wc -l < "${TASKS_FILE}")"
+
+# Use NUMA-aligned OpenMPI mapping whenever NCORES_PER_TASK evenly divides a NUMA domain
+if (( NCORES_PER_TASK <= CORES_PER_NUMA && CORES_PER_NUMA % NCORES_PER_TASK == 0 )); then
+  PPR_NUMA=$(( CORES_PER_NUMA / NCORES_PER_TASK ))
+  MAP_BY="ppr:${PPR_NUMA}:NUMA:PE=${NCORES_PER_TASK}"
+else
+  MAP_BY="ppr:${PPR}:node:PE=${NCORES_PER_TASK}"
+fi
+
+echo "=================================================================="
+echo "AutoLEI Gadi Stage 1: Parallel Run (${PARALLEL_MODE})"
+echo "  Job ID          : ${PBS_JOBID}"
+echo "  Queue           : ${QUEUE_NAME} (${CORES_PER_NODE} cores/node, ${CORES_PER_NUMA}/NUMA)"
+echo "  Total CPUs      : ${TOTAL_CPUS}"
+echo "  Workers (MPI)   : ${NTASKS} (${PPR}/node x ${NCORES_PER_TASK} cores; map-by=${MAP_BY})"
+echo "  Tasks file      : ${TASKS_FILE} (${NUM_DATASETS} datasets)"
+echo "  JOBFS (per node): ${PBS_JOBFS}"
+echo "  iointensive     : ${USE_IOINTENSIVE} (fast staging=${USE_FAST_STAGE})"
+echo "=================================================================="
+
+if (( NTASKS > NUM_DATASETS )); then
+  echo "WARNING: Requested ${NTASKS} concurrent workers for only ${NUM_DATASETS} dataset(s); some cores will sit idle." >&2
+fi
+
+# Preflight check on external XDS/SHELX tools using isolated JOBFS config (fails fast if xds_par is missing)
+PREFLIGHT_CFG="${PBS_JOBFS}/preflight_cfg"
+PREFLIGHT_DATA="${PBS_JOBFS}/preflight_data"
+export SINGULARITY_CACHEDIR="${PBS_JOBFS}/singularity_cache"
+mkdir -p "${PREFLIGHT_CFG}" "${PREFLIGHT_DATA}" "${SINGULARITY_CACHEDIR}"
+if [[ "${USE_SINGULARITY}" == "true" ]]; then
+  singularity exec --bind "/scratch,/g/data,${PBS_JOBFS}" \
+    --env "AUTOLEI_CONFIG_HOME=${PREFLIGHT_CFG}" \
+    --env "AUTOLEI_DATA_HOME=${PREFLIGHT_DATA}" \
+    --env "PREPEND_PATH=${XDS_BIN_DIR}" \
+    "${SIF_IMAGE}" autolei-doctor
+else
+  AUTOLEI_CONFIG_HOME="${PREFLIGHT_CFG}" AUTOLEI_DATA_HOME="${PREFLIGHT_DATA}" autolei-doctor
+fi
+
+# Launch hybrid OpenMPI (nci-parallel) + OpenMP (xds_par) execution
+if (( NTASKS == 1 )); then
+  echo "Single-worker allocation (NTASKS=1): executing tasks sequentially without nci-parallel ..."
+  while IFS= read -r task_cmd || [[ -n "${task_cmd}" ]]; do
+    [[ -z "${task_cmd}" ]] && continue
+    timeout --signal=TERM --kill-after=30 "${TASK_TIMEOUT_SEC}" bash -c "${task_cmd}"
+  done < "${TASKS_FILE}"
+else
+  MPI_ENV_FLAGS=(-x PATH)
+  if [[ -n "${LD_LIBRARY_PATH:-}" ]]; then
+    MPI_ENV_FLAGS+=(-x LD_LIBRARY_PATH)
+  fi
+  if [[ -n "${VIRTUAL_ENV:-}" ]]; then
+    MPI_ENV_FLAGS+=(-x VIRTUAL_ENV)
+  fi
+  mpirun -np "${NTASKS}" \
+    "${MPI_ENV_FLAGS[@]}" \
+    --map-by "${MAP_BY}" \
+    --bind-to core \
+    nci-parallel \
+      --input-file "${TASKS_FILE}" \
+      --timeout "${TASK_TIMEOUT_SEC}"
+fi
+
+# Merge per-rank failure shards safely into one report
+FAIL_LOG="${LOG_DIR}/failed_datasets_${PBS_JOBID}.tsv"
+shopt -s nullglob
+SHARDS=("${LOG_DIR}/failed_${PBS_JOBID}_r"*.tsv)
+shopt -u nullglob
+if (( ${#SHARDS[@]} > 0 )); then
+  cat "${SHARDS[@]}" | sort -u > "${FAIL_LOG}"
+  rm -f "${SHARDS[@]}"
+fi
+if [[ -s "${FAIL_LOG}" ]]; then
+  FAIL_COUNT="$(wc -l < "${FAIL_LOG}")"
+  echo "==================================================================" >&2
+  echo "WARNING: ${FAIL_COUNT}/${NUM_DATASETS} dataset(s) failed; see ${FAIL_LOG}" >&2
+  cat "${FAIL_LOG}" >&2
+  echo "==================================================================" >&2
+  if (( FAIL_COUNT >= NUM_DATASETS )); then
+    echo "ERROR: All ${NUM_DATASETS} dataset(s) failed; aborting so Stage 2 does not run on empty results." >&2
+    exit 1
+  fi
+fi
+
+echo "Stage 1 parallel run finished."
