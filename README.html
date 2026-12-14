@@ -703,7 +703,7 @@ qsub autolei_gadi_allinone.pbs
       <ul>
         <li><strong>Effective Node Cap:</strong> Each MPI worker handles 1 dataset, so never exceed <code>ceil(total_datasets / PPR)</code> nodes. Targeting <strong>3–6 waves</strong> yields the best SU efficiency under dynamic <code>nci-parallel</code> scheduling.</li>
         <li><strong>All-in-One vs. Modular:</strong> Use <code>autolei_gadi_allinone.pbs</code> for 1–2 nodes or quick runs; switch to <code>--mode modular</code> (<code>submit_pipeline.sh</code>) for <strong>4+ nodes</strong> so multi-node Stage 1 allocations are released before Stage 2 runs on 8 cores.</li>
-        <li><strong>Process Tree per Worker:</strong> <code>nci-parallel (MPI rank) → bash → python3 (autolei-process) → xds_par</code>. Under default <code>XDS_MAX_JOB=1</code>, only <code>xds_par</code> consumes CPU (<code>NCORES_PER_TASK</code> OpenMP threads). If <code>XDS_MAX_JOB &gt; 1</code>, <code>MAXIMUM_NUMBER_OF_PROCESSORS</code> is automatically divided by <code>XDS_MAX_JOB</code> to prevent thread oversubscription. Stage 0 and Stage 2 each run 1 Python process on a single node.</li>
+        <li><strong>Process Tree &amp; OpenMP/OpenMPI Affinity:</strong> <code>nci-parallel (MPI rank) → bash → python3 (autolei-process) → xds_par</code>. Stage 1 uses NCI Opus's <code>mpirun --map-by ppr:...:NUMA:PE=N --report-bindings</code> (omitting redundant <code>--bind-to core</code> so <code>:PE=N</code> binds each rank's core block cleanly and logs bindings). Under default <code>XDS_MAX_JOB=1</code>, workers set <code>OMP_PLACES=cores</code>, <code>OMP_PROC_BIND=true</code>, <code>OMP_STACKSIZE=64M</code>, <code>ulimit -s unlimited</code>, and <code>OPENBLAS</code>/<code>MKL</code>/<code>NUMEXPR_NUM_THREADS=1</code> (if <code>XDS_MAX_JOB &gt; 1</code>, <code>MAXIMUM_NUMBER_OF_PROCESSORS</code> is divided by <code>XDS_MAX_JOB</code> and <code>OMP_PROC_BIND=false</code>). Stage 0 and Stage 2 keep <code>OMP_NUM_THREADS=1</code> for Python pools and raise OpenMP threads only for native Fortran tools (<code>xscale_par</code> ≤ 4; <code>shelxt</code> ≤ 1 NUMA domain).</li>
         <li><strong>Rocky Linux 8/9/10 &amp; Latest Python:</strong> <code>autolei-gadi</code> / <code>gadi_pbs_cli.py</code> use pure Python stdlib (zero external deps) and support <strong>Python 3.9 through latest 3.14 / 3.15+</strong> natively over SSH, with built-in pure-ASCII topology, pipeline, wave, and queue graphs (<code>./autolei-gadi graph</code>). AutoLEI itself supports Python 3.9–3.14.</li>
       </ul>
       <table style="margin-bottom:0;">
@@ -1348,11 +1348,16 @@ fi
 if [[ "${USE_SINGULARITY}" != "true" &amp;&amp; -d "${AUTOLEI_VENV}/bin" ]]; then
   export PATH="${AUTOLEI_VENV}/bin:${PATH}"
 fi
+ulimit -s unlimited 2&gt;/dev/null || true
+
 export PATH="${XDS_BIN_DIR}:${PATH}"
 export QT_QPA_PLATFORM=offscreen
 export MPLBACKEND=Agg
+export OMP_NUM_THREADS=1
+export OMP_STACKSIZE="64M"
 export OPENBLAS_NUM_THREADS=1
 export MKL_NUM_THREADS=1
+export NUMEXPR_NUM_THREADS=1
 
 # Determine node &amp; NUMA geometry from Gadi queue
 QUEUE_NAME="${PBS_QUEUE:-normal}"
@@ -1386,6 +1391,8 @@ if (( XDS_PROCS_PER_JOB &lt; 1 )); then
   XDS_PROCS_PER_JOB=1
 fi
 HEAD_CORES=$(( TOTAL_CPUS &lt; CORES_PER_NODE ? TOTAL_CPUS : CORES_PER_NODE ))
+XSCALE_OMP_THREADS=$(( HEAD_CORES &lt; 4 ? HEAD_CORES : 4 ))
+SHELXT_OMP_THREADS=$(( HEAD_CORES &lt; CORES_PER_NUMA ? HEAD_CORES : CORES_PER_NUMA ))
 
 # Shared ephemeral runtime folder on /scratch (visible across ALL nodes in multi-node jobs)
 SHARED_RUN_DIR="${PROJECT_DIR}/.autolei_pbs_${PBS_JOBID:-$$}"
@@ -1437,23 +1444,43 @@ if [[ "${USE_IOINTENSIVE}" == "true" &amp;&amp; -d "/iointensive" ]]; then
   HEAD_BIND="${HEAD_BIND},/iointensive"
 fi
 
-run_head() {
+run_head_omp() {
+  local omp_threads="$1"
+  shift
   if [[ "${USE_SINGULARITY}" == "true" ]]; then
+    local omp_flags=(
+      --env "OMP_NUM_THREADS=${omp_threads}"
+      --env "OMP_STACKSIZE=${OMP_STACKSIZE}"
+      --env "OPENBLAS_NUM_THREADS=1"
+      --env "MKL_NUM_THREADS=1"
+      --env "NUMEXPR_NUM_THREADS=1"
+    )
+    if (( omp_threads &gt; 1 )); then
+      omp_flags+=(--env "OMP_PLACES=cores" --env "OMP_PROC_BIND=true")
+    else
+      omp_flags+=(--env "OMP_PROC_BIND=false")
+    fi
     singularity exec \
       --bind "${HEAD_BIND}" \
       --env "QT_QPA_PLATFORM=offscreen" \
       --env "MPLBACKEND=Agg" \
-      --env "OMP_NUM_THREADS=${HEAD_CORES}" \
-      --env "OPENBLAS_NUM_THREADS=1" \
-      --env "MKL_NUM_THREADS=1" \
+      "${omp_flags[@]}" \
       --env "AUTOLEI_CONFIG_HOME=${AUTOLEI_CONFIG_HOME}" \
       --env "AUTOLEI_DATA_HOME=${AUTOLEI_DATA_HOME}" \
       --env "AUTOLEI_SETTINGS=${AUTOLEI_SETTINGS}" \
       --env "PREPEND_PATH=${XDS_BIN_DIR}" \
       "${SIF_IMAGE}" "$@"
   else
-    OMP_NUM_THREADS="${HEAD_CORES}" "$@"
+    if (( omp_threads &gt; 1 )); then
+      OMP_NUM_THREADS="${omp_threads}" OMP_PLACES=cores OMP_PROC_BIND=true "$@"
+    else
+      OMP_NUM_THREADS=1 OMP_PROC_BIND=false "$@"
+    fi
   fi
+}
+
+run_head() {
+  run_head_omp 1 "$@"
 }
 
 sh_quote() {
@@ -1567,11 +1594,29 @@ DATASET_DIR="$1"
 RUNTIME_ENV="$2"
 source "${RUNTIME_ENV}"
 
+ulimit -s unlimited 2&gt;/dev/null || true
+
+WORKER_OMP_THREADS="${XDS_PROCS_PER_JOB}"
+if [[ "${PARALLEL_MODE:-xds}" == "geometry" ]]; then
+  WORKER_OMP_THREADS=1
+fi
+
 export QT_QPA_PLATFORM=offscreen
 export MPLBACKEND=Agg
-export OMP_NUM_THREADS="${XDS_PROCS_PER_JOB}"
+export OMP_NUM_THREADS="${WORKER_OMP_THREADS}"
+export OMP_STACKSIZE="64M"
 export OPENBLAS_NUM_THREADS=1
 export MKL_NUM_THREADS=1
+export NUMEXPR_NUM_THREADS=1
+# Pin OpenMP threads 1-to-1 onto cores inside the rank's NUMA cpuset when running
+# 1 XDS job per worker; for XDS_MAX_JOB &gt; 1 keep unbound to avoid core overlap.
+if (( XDS_MAX_JOB == 1 )) &amp;&amp; [[ "${PARALLEL_MODE:-xds}" != "geometry" ]]; then
+  export OMP_PLACES=cores
+  export OMP_PROC_BIND=true
+else
+  unset OMP_PLACES 2&gt;/dev/null || true
+  export OMP_PROC_BIND=false
+fi
 if [[ "${USE_SINGULARITY}" != "true" &amp;&amp; -d "${AUTOLEI_VENV}/bin" ]]; then
   export PATH="${AUTOLEI_VENV}/bin:${PATH}"
 fi
@@ -1634,13 +1679,22 @@ fi
 
 run_exec() {
   if [[ "${USE_SINGULARITY}" == "true" ]]; then
+    local omp_flags=(
+      --env "OMP_NUM_THREADS=${WORKER_OMP_THREADS}"
+      --env "OMP_STACKSIZE=${OMP_STACKSIZE}"
+      --env "OMP_PROC_BIND=${OMP_PROC_BIND}"
+      --env "OPENBLAS_NUM_THREADS=1"
+      --env "MKL_NUM_THREADS=1"
+      --env "NUMEXPR_NUM_THREADS=1"
+    )
+    if [[ -n "${OMP_PLACES:-}" ]]; then
+      omp_flags+=(--env "OMP_PLACES=${OMP_PLACES}")
+    fi
     singularity exec \
       --bind "${BIND_PATHS}" \
       --env "QT_QPA_PLATFORM=offscreen" \
       --env "MPLBACKEND=Agg" \
-      --env "OMP_NUM_THREADS=${XDS_PROCS_PER_JOB}" \
-      --env "OPENBLAS_NUM_THREADS=1" \
-      --env "MKL_NUM_THREADS=1" \
+      "${omp_flags[@]}" \
       --env "AUTOLEI_CONFIG_HOME=${AUTOLEI_CONFIG_HOME}" \
       --env "AUTOLEI_DATA_HOME=${AUTOLEI_DATA_HOME}" \
       --env "AUTOLEI_SETTINGS=${AUTOLEI_SETTINGS}" \
@@ -1914,10 +1968,12 @@ WORKER_EOF
     if [[ -n "${VIRTUAL_ENV:-}" ]]; then
       MPI_ENV_FLAGS+=(-x VIRTUAL_ENV)
     fi
+    # Per NCI Gadi Opus guidelines, --map-by ...:PE=${NCORES_PER_TASK} automatically binds
+    # each MPI rank to its allocated core block; omit --bind-to core and log --report-bindings.
     mpirun -np "${NTASKS}" \
       "${MPI_ENV_FLAGS[@]}" \
       --map-by "${MAP_BY}" \
-      --bind-to core \
+      --report-bindings \
       nci-parallel \
         --input-file "${TASKS_FILE}" \
         --timeout "${TASK_TIMEOUT_SEC}"
@@ -2061,7 +2117,7 @@ if [[ "${RUN_MERGE}" == "true" ]]; then
   if [[ "${MERGE_ACCEPT_WARNINGS}" == "true" ]]; then
     MERGE_FLAGS+=(--accept-warnings)
   fi
-  run_head autolei-process --json merge "${PROJECT_DIR}" "${MERGE_FLAGS[@]}" \
+  run_head_omp "${XSCALE_OMP_THREADS}" autolei-process --json merge "${PROJECT_DIR}" "${MERGE_FLAGS[@]}" \
     &gt; "${PROJECT_DIR}/merge_result.json"
 fi
 
@@ -2070,7 +2126,7 @@ if [[ "${RUN_CLUSTER}" == "true" ]]; then
     echo "WARNING: AutoLEI 'cluster' reads '${PROJECT_DIR}/merge/XSCALE.LP', but MERGE_FOLDER='${MERGE_FOLDER}'." &gt;&amp;2
   fi
   echo "[Stage 2] Running cluster (distance=${CLUSTER_DISTANCE}) ..."
-  run_head autolei-process --json cluster "${PROJECT_DIR}" "${CLUSTER_DISTANCE}" \
+  run_head_omp "${XSCALE_OMP_THREADS}" autolei-process --json cluster "${PROJECT_DIR}" "${CLUSTER_DISTANCE}" \
     &gt; "${PROJECT_DIR}/cluster_result.json"
 fi
 
@@ -2089,8 +2145,8 @@ if [[ "${RUN_SHELXT}" == "true" ]]; then
     echo "ERROR: RUN_SHELXT=true but merged folder does not exist: ${PROJECT_DIR}/${MERGE_FOLDER}." &gt;&amp;2
     exit 1
   fi
-  echo "[Stage 2] Running SHELXT on ${PROJECT_DIR}/${MERGE_FOLDER} ..."
-  run_head python3 - "${PROJECT_DIR}/${MERGE_FOLDER}" &lt;&lt;'PYEOF'
+  echo "[Stage 2] Running SHELXT on ${PROJECT_DIR}/${MERGE_FOLDER} (OMP_NUM_THREADS=${SHELXT_OMP_THREADS}) ..."
+  run_head_omp "${SHELXT_OMP_THREADS}" python3 - "${PROJECT_DIR}/${MERGE_FOLDER}" &lt;&lt;'PYEOF'
 import pathlib, sys
 from autolei.src.external_tools import require_executable, run_external
 
@@ -2140,9 +2196,11 @@ CONV_CORES="${PBS_NCPUS:-${CONVERT_NCPUS}}"
 export PATH="${XDS_BIN_DIR}:${PATH}"
 export QT_QPA_PLATFORM=offscreen
 export MPLBACKEND=Agg
-export OMP_NUM_THREADS="${CONV_CORES}"
+# Stage 0 uses Python worker pools (no OpenMP XDS binaries); pin OpenMP/BLAS to 1 thread
+export OMP_NUM_THREADS=1
 export OPENBLAS_NUM_THREADS=1
 export MKL_NUM_THREADS=1
+export NUMEXPR_NUM_THREADS=1
 
 if [[ "${CONVERT_USE_IOINTENSIVE}" == "true" &amp;&amp; -d "/iointensive" ]]; then
   STAGE0_SCRATCH="/iointensive/autolei_s0_${PBS_JOBID:-$$}"
@@ -2192,9 +2250,10 @@ run_cmd() {
       --bind "${BIND_PATHS}" \
       --env "QT_QPA_PLATFORM=offscreen" \
       --env "MPLBACKEND=Agg" \
-      --env "OMP_NUM_THREADS=${CONV_CORES}" \
+      --env "OMP_NUM_THREADS=1" \
       --env "OPENBLAS_NUM_THREADS=1" \
       --env "MKL_NUM_THREADS=1" \
+      --env "NUMEXPR_NUM_THREADS=1" \
       --env "TMPDIR=${TMPDIR}" \
       --env "AUTOLEI_CONFIG_HOME=${AUTOLEI_CONFIG_HOME}" \
       --env "AUTOLEI_DATA_HOME=${AUTOLEI_DATA_HOME}" \
@@ -2270,6 +2329,10 @@ export AUTOLEI_CONFIG_HOME="${CELL_TMP}/config"
 export AUTOLEI_DATA_HOME="${CELL_TMP}/data"
 export QT_QPA_PLATFORM=offscreen
 export MPLBACKEND=Agg
+export OMP_NUM_THREADS=1
+export OPENBLAS_NUM_THREADS=1
+export MKL_NUM_THREADS=1
+export NUMEXPR_NUM_THREADS=1
 export PATH="${XDS_BIN_DIR}:${PATH}"
 
 PF_PY="False"
@@ -2285,6 +2348,10 @@ run_py() {
     singularity exec --bind "/scratch,/g/data,${CELL_TMP}" \
       --env "QT_QPA_PLATFORM=offscreen" \
       --env "MPLBACKEND=Agg" \
+      --env "OMP_NUM_THREADS=1" \
+      --env "OPENBLAS_NUM_THREADS=1" \
+      --env "MKL_NUM_THREADS=1" \
+      --env "NUMEXPR_NUM_THREADS=1" \
       --env "AUTOLEI_CONFIG_HOME=${AUTOLEI_CONFIG_HOME}" \
       --env "AUTOLEI_DATA_HOME=${AUTOLEI_DATA_HOME}" \
       --env "PREPEND_PATH=${XDS_BIN_DIR}" \
@@ -2449,10 +2516,12 @@ else
   if [[ -n "${VIRTUAL_ENV:-}" ]]; then
     MPI_ENV_FLAGS+=(-x VIRTUAL_ENV)
   fi
+  # Per NCI Gadi Opus guidelines, --map-by ...:PE=${NCORES_PER_TASK} automatically binds
+  # each MPI rank to its allocated core block; omit --bind-to core and log --report-bindings.
   mpirun -np "${NTASKS}" \
     "${MPI_ENV_FLAGS[@]}" \
     --map-by "${MAP_BY}" \
-    --bind-to core \
+    --report-bindings \
     nci-parallel \
       --input-file "${TASKS_FILE}" \
       --timeout "${TASK_TIMEOUT_SEC}"
@@ -2496,6 +2565,7 @@ echo "Stage 1 parallel run finished."</code></pre></div>
 
 set -euo pipefail
 
+ACTUAL_PBS_QUEUE="${PBS_QUEUE:-}"
 SCRIPT_DIR="${AUTOLEI_SCRIPT_DIR:-$PBS_O_WORKDIR}"
 # shellcheck source=config.env
 source "${SCRIPT_DIR}/config.env"
@@ -2512,12 +2582,25 @@ else
 fi
 
 POST_CORES="${PBS_NCPUS:-${POST_NCPUS}}"
+POST_QUEUE_NAME="${ACTUAL_PBS_QUEUE:-${PBS_QUEUE:-normal}}"
+case "${POST_QUEUE_NAME}" in
+  normalsr*|expresssr*) POST_NUMA_CORES=13 ;;
+  *) POST_NUMA_CORES=12 ;;
+esac
+# AutoLEI hardcodes MAXIMUM_NUMBER_OF_PROCESSORS=4 in XSCALE.INP; cap SHELXT to 1 NUMA domain
+XSCALE_OMP_THREADS=$(( POST_CORES &lt; 4 ? POST_CORES : 4 ))
+SHELXT_OMP_THREADS=$(( POST_CORES &lt; POST_NUMA_CORES ? POST_CORES : POST_NUMA_CORES ))
+ulimit -s unlimited 2&gt;/dev/null || true
+
 export PATH="${XDS_BIN_DIR}:${PATH}"
 export QT_QPA_PLATFORM=offscreen
 export MPLBACKEND=Agg
-export OMP_NUM_THREADS="${POST_CORES}"
+# Default to 1 OpenMP thread for Python-parallel steps; OpenMP tools override via run_cmd_omp
+export OMP_NUM_THREADS=1
+export OMP_STACKSIZE="64M"
 export OPENBLAS_NUM_THREADS=1
 export MKL_NUM_THREADS=1
+export NUMEXPR_NUM_THREADS=1
 
 STAGE2_SCRATCH="${PBS_JOBFS:-/tmp}/autolei_s2_$$"
 export AUTOLEI_CONFIG_HOME="${STAGE2_SCRATCH}/config"
@@ -2553,23 +2636,43 @@ EOF
 
 BIND_PATHS="/scratch,/g/data,${PBS_JOBFS:-${STAGE2_SCRATCH}}"
 
-run_cmd() {
+run_cmd_omp() {
+  local omp_threads="$1"
+  shift
   if [[ "${USE_SINGULARITY}" == "true" ]]; then
+    local omp_flags=(
+      --env "OMP_NUM_THREADS=${omp_threads}"
+      --env "OMP_STACKSIZE=${OMP_STACKSIZE}"
+      --env "OPENBLAS_NUM_THREADS=1"
+      --env "MKL_NUM_THREADS=1"
+      --env "NUMEXPR_NUM_THREADS=1"
+    )
+    if (( omp_threads &gt; 1 )); then
+      omp_flags+=(--env "OMP_PLACES=cores" --env "OMP_PROC_BIND=true")
+    else
+      omp_flags+=(--env "OMP_PROC_BIND=false")
+    fi
     singularity exec \
       --bind "${BIND_PATHS}" \
       --env "QT_QPA_PLATFORM=offscreen" \
       --env "MPLBACKEND=Agg" \
-      --env "OMP_NUM_THREADS=${POST_CORES}" \
-      --env "OPENBLAS_NUM_THREADS=1" \
-      --env "MKL_NUM_THREADS=1" \
+      "${omp_flags[@]}" \
       --env "AUTOLEI_CONFIG_HOME=${AUTOLEI_CONFIG_HOME}" \
       --env "AUTOLEI_DATA_HOME=${AUTOLEI_DATA_HOME}" \
       --env "AUTOLEI_SETTINGS=${AUTOLEI_SETTINGS}" \
       --env "PREPEND_PATH=${XDS_BIN_DIR}" \
       "${SIF_IMAGE}" "$@"
   else
-    "$@"
+    if (( omp_threads &gt; 1 )); then
+      OMP_NUM_THREADS="${omp_threads}" OMP_PLACES=cores OMP_PROC_BIND=true "$@"
+    else
+      OMP_NUM_THREADS=1 OMP_PROC_BIND=false "$@"
+    fi
   fi
+}
+
+run_cmd() {
+  run_cmd_omp 1 "$@"
 }
 
 echo "=================================================================="
@@ -2701,7 +2804,7 @@ if [[ "${RUN_MERGE}" == "true" ]]; then
   if [[ "${MERGE_ACCEPT_WARNINGS}" == "true" ]]; then
     MERGE_FLAGS+=(--accept-warnings)
   fi
-  run_cmd autolei-process --json merge "${PROJECT_DIR}" "${MERGE_FLAGS[@]}" \
+  run_cmd_omp "${XSCALE_OMP_THREADS}" autolei-process --json merge "${PROJECT_DIR}" "${MERGE_FLAGS[@]}" \
     &gt; "${PROJECT_DIR}/merge_result.json"
 fi
 
@@ -2711,7 +2814,7 @@ if [[ "${RUN_CLUSTER}" == "true" ]]; then
     echo "WARNING: AutoLEI 'cluster' reads '${PROJECT_DIR}/merge/XSCALE.LP', but MERGE_FOLDER='${MERGE_FOLDER}'." &gt;&amp;2
   fi
   echo "[5/6] Running cluster (distance=${CLUSTER_DISTANCE}) ..."
-  run_cmd autolei-process --json cluster "${PROJECT_DIR}" "${CLUSTER_DISTANCE}" \
+  run_cmd_omp "${XSCALE_OMP_THREADS}" autolei-process --json cluster "${PROJECT_DIR}" "${CLUSTER_DISTANCE}" \
     &gt; "${PROJECT_DIR}/cluster_result.json"
 fi
 
@@ -2731,8 +2834,8 @@ if [[ "${RUN_SHELXT}" == "true" ]]; then
     echo "ERROR: RUN_SHELXT=true but merged folder does not exist: ${PROJECT_DIR}/${MERGE_FOLDER}." &gt;&amp;2
     exit 1
   fi
-  echo "[6/6] Running SHELXT on ${PROJECT_DIR}/${MERGE_FOLDER} ..."
-  run_cmd python3 - "${PROJECT_DIR}/${MERGE_FOLDER}" &lt;&lt;'PYEOF'
+  echo "[6/6] Running SHELXT on ${PROJECT_DIR}/${MERGE_FOLDER} (OMP_NUM_THREADS=${SHELXT_OMP_THREADS}) ..."
+  run_cmd_omp "${SHELXT_OMP_THREADS}" python3 - "${PROJECT_DIR}/${MERGE_FOLDER}" &lt;&lt;'PYEOF'
 import pathlib, sys
 from autolei.src.external_tools import require_executable, run_external
 
@@ -2885,11 +2988,29 @@ if (( XDS_PROCS_PER_JOB &lt; 1 )); then
   XDS_PROCS_PER_JOB=1
 fi
 
+ulimit -s unlimited 2&gt;/dev/null || true
+
+WORKER_OMP_THREADS="${XDS_PROCS_PER_JOB}"
+if [[ "${PARALLEL_MODE:-xds}" == "geometry" ]]; then
+  WORKER_OMP_THREADS=1
+fi
+
 export QT_QPA_PLATFORM=offscreen
 export MPLBACKEND=Agg
-export OMP_NUM_THREADS="${XDS_PROCS_PER_JOB}"
+export OMP_NUM_THREADS="${WORKER_OMP_THREADS}"
+export OMP_STACKSIZE="64M"
 export OPENBLAS_NUM_THREADS=1
 export MKL_NUM_THREADS=1
+export NUMEXPR_NUM_THREADS=1
+# Pin OpenMP threads 1-to-1 onto cores inside the rank's NUMA cpuset when running
+# 1 XDS job per worker; for XDS_MAX_JOB &gt; 1 keep unbound to avoid core overlap.
+if (( XDS_MAX_JOB == 1 )) &amp;&amp; [[ "${PARALLEL_MODE:-xds}" != "geometry" ]]; then
+  export OMP_PLACES=cores
+  export OMP_PROC_BIND=true
+else
+  unset OMP_PLACES 2&gt;/dev/null || true
+  export OMP_PROC_BIND=false
+fi
 if [[ "${USE_SINGULARITY}" != "true" &amp;&amp; -d "${AUTOLEI_VENV}/bin" ]]; then
   export PATH="${AUTOLEI_VENV}/bin:${PATH}"
 fi
@@ -2959,13 +3080,22 @@ fi
 
 run_exec() {
   if [[ "${USE_SINGULARITY}" == "true" ]]; then
+    local omp_flags=(
+      --env "OMP_NUM_THREADS=${WORKER_OMP_THREADS}"
+      --env "OMP_STACKSIZE=${OMP_STACKSIZE}"
+      --env "OMP_PROC_BIND=${OMP_PROC_BIND}"
+      --env "OPENBLAS_NUM_THREADS=1"
+      --env "MKL_NUM_THREADS=1"
+      --env "NUMEXPR_NUM_THREADS=1"
+    )
+    if [[ -n "${OMP_PLACES:-}" ]]; then
+      omp_flags+=(--env "OMP_PLACES=${OMP_PLACES}")
+    fi
     singularity exec \
       --bind "${BIND_PATHS}" \
       --env "QT_QPA_PLATFORM=offscreen" \
       --env "MPLBACKEND=Agg" \
-      --env "OMP_NUM_THREADS=${XDS_PROCS_PER_JOB}" \
-      --env "OPENBLAS_NUM_THREADS=1" \
-      --env "MKL_NUM_THREADS=1" \
+      "${omp_flags[@]}" \
       --env "AUTOLEI_CONFIG_HOME=${AUTOLEI_CONFIG_HOME}" \
       --env "AUTOLEI_DATA_HOME=${AUTOLEI_DATA_HOME}" \
       --env "AUTOLEI_SETTINGS=${AUTOLEI_SETTINGS}" \
@@ -3218,6 +3348,10 @@ if [[ "${1:-}" == "--generate" ]]; then
   export AUTOLEI_SETTINGS="${GEN_TMP}/setting.ini"
   export QT_QPA_PLATFORM=offscreen
   export MPLBACKEND=Agg
+  export OMP_NUM_THREADS=1
+  export OPENBLAS_NUM_THREADS=1
+  export MKL_NUM_THREADS=1
+  export NUMEXPR_NUM_THREADS=1
   export PATH="${XDS_BIN_DIR}:${PATH}"
 
   cat &gt; "${AUTOLEI_SETTINGS}" &lt;&lt;EOF
@@ -3245,6 +3379,10 @@ EOF
     singularity exec --bind "/scratch,/g/data,${GEN_TMP}" \
       --env "QT_QPA_PLATFORM=offscreen" \
       --env "MPLBACKEND=Agg" \
+      --env "OMP_NUM_THREADS=1" \
+      --env "OPENBLAS_NUM_THREADS=1" \
+      --env "MKL_NUM_THREADS=1" \
+      --env "NUMEXPR_NUM_THREADS=1" \
       --env "AUTOLEI_CONFIG_HOME=${AUTOLEI_CONFIG_HOME}" \
       --env "AUTOLEI_DATA_HOME=${AUTOLEI_DATA_HOME}" \
       --env "AUTOLEI_SETTINGS=${AUTOLEI_SETTINGS}" \

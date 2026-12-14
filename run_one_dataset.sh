@@ -17,11 +17,29 @@ if (( XDS_PROCS_PER_JOB < 1 )); then
   XDS_PROCS_PER_JOB=1
 fi
 
+ulimit -s unlimited 2>/dev/null || true
+
+WORKER_OMP_THREADS="${XDS_PROCS_PER_JOB}"
+if [[ "${PARALLEL_MODE:-xds}" == "geometry" ]]; then
+  WORKER_OMP_THREADS=1
+fi
+
 export QT_QPA_PLATFORM=offscreen
 export MPLBACKEND=Agg
-export OMP_NUM_THREADS="${XDS_PROCS_PER_JOB}"
+export OMP_NUM_THREADS="${WORKER_OMP_THREADS}"
+export OMP_STACKSIZE="64M"
 export OPENBLAS_NUM_THREADS=1
 export MKL_NUM_THREADS=1
+export NUMEXPR_NUM_THREADS=1
+# Pin OpenMP threads 1-to-1 onto cores inside the rank's NUMA cpuset when running
+# 1 XDS job per worker; for XDS_MAX_JOB > 1 keep unbound to avoid core overlap.
+if (( XDS_MAX_JOB == 1 )) && [[ "${PARALLEL_MODE:-xds}" != "geometry" ]]; then
+  export OMP_PLACES=cores
+  export OMP_PROC_BIND=true
+else
+  unset OMP_PLACES 2>/dev/null || true
+  export OMP_PROC_BIND=false
+fi
 if [[ "${USE_SINGULARITY}" != "true" && -d "${AUTOLEI_VENV}/bin" ]]; then
   export PATH="${AUTOLEI_VENV}/bin:${PATH}"
 fi
@@ -91,13 +109,22 @@ fi
 
 run_exec() {
   if [[ "${USE_SINGULARITY}" == "true" ]]; then
+    local omp_flags=(
+      --env "OMP_NUM_THREADS=${WORKER_OMP_THREADS}"
+      --env "OMP_STACKSIZE=${OMP_STACKSIZE}"
+      --env "OMP_PROC_BIND=${OMP_PROC_BIND}"
+      --env "OPENBLAS_NUM_THREADS=1"
+      --env "MKL_NUM_THREADS=1"
+      --env "NUMEXPR_NUM_THREADS=1"
+    )
+    if [[ -n "${OMP_PLACES:-}" ]]; then
+      omp_flags+=(--env "OMP_PLACES=${OMP_PLACES}")
+    fi
     singularity exec \
       --bind "${BIND_PATHS}" \
       --env "QT_QPA_PLATFORM=offscreen" \
       --env "MPLBACKEND=Agg" \
-      --env "OMP_NUM_THREADS=${XDS_PROCS_PER_JOB}" \
-      --env "OPENBLAS_NUM_THREADS=1" \
-      --env "MKL_NUM_THREADS=1" \
+      "${omp_flags[@]}" \
       --env "AUTOLEI_CONFIG_HOME=${AUTOLEI_CONFIG_HOME}" \
       --env "AUTOLEI_DATA_HOME=${AUTOLEI_DATA_HOME}" \
       --env "AUTOLEI_SETTINGS=${AUTOLEI_SETTINGS}" \

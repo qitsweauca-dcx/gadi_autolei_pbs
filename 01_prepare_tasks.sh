@@ -47,6 +47,10 @@ if [[ "${1:-}" == "--generate" ]]; then
   export AUTOLEI_SETTINGS="${GEN_TMP}/setting.ini"
   export QT_QPA_PLATFORM=offscreen
   export MPLBACKEND=Agg
+  export OMP_NUM_THREADS=1
+  export OPENBLAS_NUM_THREADS=1
+  export MKL_NUM_THREADS=1
+  export NUMEXPR_NUM_THREADS=1
   export PATH="${XDS_BIN_DIR}:${PATH}"
 
   cat > "${AUTOLEI_SETTINGS}" <<EOF
@@ -74,6 +78,10 @@ EOF
     singularity exec --bind "/scratch,/g/data,${GEN_TMP}" \
       --env "QT_QPA_PLATFORM=offscreen" \
       --env "MPLBACKEND=Agg" \
+      --env "OMP_NUM_THREADS=1" \
+      --env "OPENBLAS_NUM_THREADS=1" \
+      --env "MKL_NUM_THREADS=1" \
+      --env "NUMEXPR_NUM_THREADS=1" \
       --env "AUTOLEI_CONFIG_HOME=${AUTOLEI_CONFIG_HOME}" \
       --env "AUTOLEI_DATA_HOME=${AUTOLEI_DATA_HOME}" \
       --env "AUTOLEI_SETTINGS=${AUTOLEI_SETTINGS}" \

@@ -29,9 +29,11 @@ CONV_CORES="${PBS_NCPUS:-${CONVERT_NCPUS}}"
 export PATH="${XDS_BIN_DIR}:${PATH}"
 export QT_QPA_PLATFORM=offscreen
 export MPLBACKEND=Agg
-export OMP_NUM_THREADS="${CONV_CORES}"
+# Stage 0 uses Python worker pools (no OpenMP XDS binaries); pin OpenMP/BLAS to 1 thread
+export OMP_NUM_THREADS=1
 export OPENBLAS_NUM_THREADS=1
 export MKL_NUM_THREADS=1
+export NUMEXPR_NUM_THREADS=1
 
 if [[ "${CONVERT_USE_IOINTENSIVE}" == "true" && -d "/iointensive" ]]; then
   STAGE0_SCRATCH="/iointensive/autolei_s0_${PBS_JOBID:-$$}"
@@ -81,9 +83,10 @@ run_cmd() {
       --bind "${BIND_PATHS}" \
       --env "QT_QPA_PLATFORM=offscreen" \
       --env "MPLBACKEND=Agg" \
-      --env "OMP_NUM_THREADS=${CONV_CORES}" \
+      --env "OMP_NUM_THREADS=1" \
       --env "OPENBLAS_NUM_THREADS=1" \
       --env "MKL_NUM_THREADS=1" \
+      --env "NUMEXPR_NUM_THREADS=1" \
       --env "TMPDIR=${TMPDIR}" \
       --env "AUTOLEI_CONFIG_HOME=${AUTOLEI_CONFIG_HOME}" \
       --env "AUTOLEI_DATA_HOME=${AUTOLEI_DATA_HOME}" \

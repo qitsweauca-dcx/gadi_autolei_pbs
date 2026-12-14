@@ -201,8 +201,9 @@ During Stage 1, each compute node runs `PPR = cores_per_node / NCORES_PER_TASK` 
 | `normalsr` / `expresssr` (104 cores) | `13` (recommended) | **8 processes / node** | 13 threads (= 104 total) | 1 NUMA domain / process |
 | `normalsr` / `expresssr` (104 cores) | `26` | **4 processes / node** | 26 threads (= 104 total) | 2 NUMA domains / process |
 
-- If `XDS_MAX_JOB` is raised above `1` (e.g., `2`), `run_one_dataset.sh` automatically divides `MAXIMUM_NUMBER_OF_PROCESSORS` by `XDS_MAX_JOB` (`NCORES_PER_TASK / XDS_MAX_JOB`) so total node threads never oversubscribe.
-- **Stage 0 (`convert`) & Stage 2 (`post_merge`)** each run as **1 Python process** on 1 node using an internal thread pool (`CONVERT_NCPUS` / `POST_NCPUS`).
+- If `XDS_MAX_JOB` is raised above `1` (e.g., `2`), `run_one_dataset.sh` automatically divides `MAXIMUM_NUMBER_OF_PROCESSORS` by `XDS_MAX_JOB` (`NCORES_PER_TASK / XDS_MAX_JOB`) and disables `OMP_PROC_BIND` so concurrent sub-jobs do not pin onto overlapping cores.
+- **OpenMPI & OpenMP Affinity (NCI Opus Best Practice):** Stage 1 launches `mpirun --map-by ppr:...:NUMA:PE=${NCORES_PER_TASK} --report-bindings` (omitting redundant `--bind-to core` so `:PE=N` sets the multi-core cpuset cleanly across OpenMPI 4.1/5.x and logs exact hardware bindings). Workers set `OMP_PLACES=cores`, `OMP_PROC_BIND=true` (when `XDS_MAX_JOB=1`), `OMP_STACKSIZE=64M`, `ulimit -s unlimited`, and `OPENBLAS`/`MKL`/`NUMEXPR_NUM_THREADS=1`.
+- **Stage 0 (`convert`) & Stage 2 (`post_merge`)** keep `OMP_NUM_THREADS=1` for Python worker pools (`convert`, `xds-generate`, `refresh_results`, `phase-analyse`, `auto-picker`) to prevent nested oversubscription, and enable OpenMP threads only for native Fortran tools (`merge`/`cluster` `xscale_par` capped at `4`; `shelxt` capped to 1 NUMA domain, `12`/`13` cores).
 
 ### OS & Python Compatibility + ASCII Graph Preview
 
@@ -215,7 +216,7 @@ During Stage 1, each compute node runs `PPR = cores_per_node / NCORES_PER_TASK` 
 
 - **Standard fast staging (≤ 400 GB/node):** Keep `USE_IOINTENSIVE=false`, set `USE_FAST_STAGE=true` and `JOBFS_XDS="200GB"` (up to `400GB` per node). Each worker stages only that crystal's files (never sibling crystals!) into local NVMe `$PBS_JOBFS` and syncs non-`.img` outputs back to `/scratch`.
 - **Ultra-heavy I/O or > 400 GB/node:** Keep `PBS_QUEUE="normal"` (or `normalsr`), and set `USE_IOINTENSIVE=true`, `IOINTENSIVE_UNITS=1`, and `USE_FAST_STAGE=true`. `submit_pipeline.sh` automatically appends `-l iointensive=1` and workers stage through `/iointensive` (ephemeral 1 PB NVMe tier; results are synced back to `/scratch` before job exit).
-- **Thread Control:** Keep `XDS_MAX_JOB=1` and `SYNC_XDS_THREADS=true` so XDS sets `MAXIMUM_NUMBER_OF_JOBS=1` and `MAXIMUM_NUMBER_OF_PROCESSORS=${NCORES_PER_TASK}`, preventing `JOBS × PROCESSORS` thread oversubscription on pinned cores.
+- **Thread & Stack Control:** Keep `XDS_MAX_JOB=1` and `SYNC_XDS_THREADS=true` so XDS sets `MAXIMUM_NUMBER_OF_JOBS=1` and `MAXIMUM_NUMBER_OF_PROCESSORS=${NCORES_PER_TASK}` alongside `OMP_PLACES=cores`, `OMP_PROC_BIND=true`, and `OMP_STACKSIZE=64M`, preventing thread oversubscription and OpenMP stack overflows on pinned cores.
 - **GPU Note:** AutoLEI and XDS are **100% CPU-based**; do **not** request Gadi GPU queues (`gpuvolta` / `dgxa100`).
 
 ---

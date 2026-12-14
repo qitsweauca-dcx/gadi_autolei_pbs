@@ -11,6 +11,7 @@
 
 set -euo pipefail
 
+ACTUAL_PBS_QUEUE="${PBS_QUEUE:-}"
 SCRIPT_DIR="${AUTOLEI_SCRIPT_DIR:-$PBS_O_WORKDIR}"
 # shellcheck source=config.env
 source "${SCRIPT_DIR}/config.env"
@@ -27,12 +28,25 @@ else
 fi
 
 POST_CORES="${PBS_NCPUS:-${POST_NCPUS}}"
+POST_QUEUE_NAME="${ACTUAL_PBS_QUEUE:-${PBS_QUEUE:-normal}}"
+case "${POST_QUEUE_NAME}" in
+  normalsr*|expresssr*) POST_NUMA_CORES=13 ;;
+  *) POST_NUMA_CORES=12 ;;
+esac
+# AutoLEI hardcodes MAXIMUM_NUMBER_OF_PROCESSORS=4 in XSCALE.INP; cap SHELXT to 1 NUMA domain
+XSCALE_OMP_THREADS=$(( POST_CORES < 4 ? POST_CORES : 4 ))
+SHELXT_OMP_THREADS=$(( POST_CORES < POST_NUMA_CORES ? POST_CORES : POST_NUMA_CORES ))
+ulimit -s unlimited 2>/dev/null || true
+
 export PATH="${XDS_BIN_DIR}:${PATH}"
 export QT_QPA_PLATFORM=offscreen
 export MPLBACKEND=Agg
-export OMP_NUM_THREADS="${POST_CORES}"
+# Default to 1 OpenMP thread for Python-parallel steps; OpenMP tools override via run_cmd_omp
+export OMP_NUM_THREADS=1
+export OMP_STACKSIZE="64M"
 export OPENBLAS_NUM_THREADS=1
 export MKL_NUM_THREADS=1
+export NUMEXPR_NUM_THREADS=1
 
 STAGE2_SCRATCH="${PBS_JOBFS:-/tmp}/autolei_s2_$$"
 export AUTOLEI_CONFIG_HOME="${STAGE2_SCRATCH}/config"
@@ -68,23 +82,43 @@ EOF
 
 BIND_PATHS="/scratch,/g/data,${PBS_JOBFS:-${STAGE2_SCRATCH}}"
 
-run_cmd() {
+run_cmd_omp() {
+  local omp_threads="$1"
+  shift
   if [[ "${USE_SINGULARITY}" == "true" ]]; then
+    local omp_flags=(
+      --env "OMP_NUM_THREADS=${omp_threads}"
+      --env "OMP_STACKSIZE=${OMP_STACKSIZE}"
+      --env "OPENBLAS_NUM_THREADS=1"
+      --env "MKL_NUM_THREADS=1"
+      --env "NUMEXPR_NUM_THREADS=1"
+    )
+    if (( omp_threads > 1 )); then
+      omp_flags+=(--env "OMP_PLACES=cores" --env "OMP_PROC_BIND=true")
+    else
+      omp_flags+=(--env "OMP_PROC_BIND=false")
+    fi
     singularity exec \
       --bind "${BIND_PATHS}" \
       --env "QT_QPA_PLATFORM=offscreen" \
       --env "MPLBACKEND=Agg" \
-      --env "OMP_NUM_THREADS=${POST_CORES}" \
-      --env "OPENBLAS_NUM_THREADS=1" \
-      --env "MKL_NUM_THREADS=1" \
+      "${omp_flags[@]}" \
       --env "AUTOLEI_CONFIG_HOME=${AUTOLEI_CONFIG_HOME}" \
       --env "AUTOLEI_DATA_HOME=${AUTOLEI_DATA_HOME}" \
       --env "AUTOLEI_SETTINGS=${AUTOLEI_SETTINGS}" \
       --env "PREPEND_PATH=${XDS_BIN_DIR}" \
       "${SIF_IMAGE}" "$@"
   else
-    "$@"
+    if (( omp_threads > 1 )); then
+      OMP_NUM_THREADS="${omp_threads}" OMP_PLACES=cores OMP_PROC_BIND=true "$@"
+    else
+      OMP_NUM_THREADS=1 OMP_PROC_BIND=false "$@"
+    fi
   fi
+}
+
+run_cmd() {
+  run_cmd_omp 1 "$@"
 }
 
 echo "=================================================================="
@@ -216,7 +250,7 @@ if [[ "${RUN_MERGE}" == "true" ]]; then
   if [[ "${MERGE_ACCEPT_WARNINGS}" == "true" ]]; then
     MERGE_FLAGS+=(--accept-warnings)
   fi
-  run_cmd autolei-process --json merge "${PROJECT_DIR}" "${MERGE_FLAGS[@]}" \
+  run_cmd_omp "${XSCALE_OMP_THREADS}" autolei-process --json merge "${PROJECT_DIR}" "${MERGE_FLAGS[@]}" \
     > "${PROJECT_DIR}/merge_result.json"
 fi
 
@@ -226,7 +260,7 @@ if [[ "${RUN_CLUSTER}" == "true" ]]; then
     echo "WARNING: AutoLEI 'cluster' reads '${PROJECT_DIR}/merge/XSCALE.LP', but MERGE_FOLDER='${MERGE_FOLDER}'." >&2
   fi
   echo "[5/6] Running cluster (distance=${CLUSTER_DISTANCE}) ..."
-  run_cmd autolei-process --json cluster "${PROJECT_DIR}" "${CLUSTER_DISTANCE}" \
+  run_cmd_omp "${XSCALE_OMP_THREADS}" autolei-process --json cluster "${PROJECT_DIR}" "${CLUSTER_DISTANCE}" \
     > "${PROJECT_DIR}/cluster_result.json"
 fi
 
@@ -246,8 +280,8 @@ if [[ "${RUN_SHELXT}" == "true" ]]; then
     echo "ERROR: RUN_SHELXT=true but merged folder does not exist: ${PROJECT_DIR}/${MERGE_FOLDER}." >&2
     exit 1
   fi
-  echo "[6/6] Running SHELXT on ${PROJECT_DIR}/${MERGE_FOLDER} ..."
-  run_cmd python3 - "${PROJECT_DIR}/${MERGE_FOLDER}" <<'PYEOF'
+  echo "[6/6] Running SHELXT on ${PROJECT_DIR}/${MERGE_FOLDER} (OMP_NUM_THREADS=${SHELXT_OMP_THREADS}) ..."
+  run_cmd_omp "${SHELXT_OMP_THREADS}" python3 - "${PROJECT_DIR}/${MERGE_FOLDER}" <<'PYEOF'
 import pathlib, sys
 from autolei.src.external_tools import require_executable, run_external
 

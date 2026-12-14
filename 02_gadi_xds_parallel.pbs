@@ -133,10 +133,12 @@ else
   if [[ -n "${VIRTUAL_ENV:-}" ]]; then
     MPI_ENV_FLAGS+=(-x VIRTUAL_ENV)
   fi
+  # Per NCI Gadi Opus guidelines, --map-by ...:PE=${NCORES_PER_TASK} automatically binds
+  # each MPI rank to its allocated core block; omit --bind-to core and log --report-bindings.
   mpirun -np "${NTASKS}" \
     "${MPI_ENV_FLAGS[@]}" \
     --map-by "${MAP_BY}" \
-    --bind-to core \
+    --report-bindings \
     nci-parallel \
       --input-file "${TASKS_FILE}" \
       --timeout "${TASK_TIMEOUT_SEC}"
