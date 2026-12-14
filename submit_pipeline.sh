@@ -57,6 +57,37 @@ if [[ "${PBS_QUEUE}" == "iointensive" || "${CONVERT_QUEUE}" == "iointensive" ]];
   exit 1
 fi
 
+# Validate PBS_QUEUE against official NCI Gadi compute queues (https://opus.nci.org.au/)
+# Note: Gadi caps requestable PBS mem per node at 190GB (normal/express, 192GB phys)
+# and 500GB (normalsr/expresssr, 512GiB phys) to reserve OS overhead.
+case "${PBS_QUEUE}" in
+  normal)
+    CORES_PER_NODE=48
+    MEM_PER_NODE_GB=190
+    MAX_NODES=432
+    ;;
+  express)
+    CORES_PER_NODE=48
+    MEM_PER_NODE_GB=190
+    MAX_NODES=66
+    ;;
+  normalsr)
+    CORES_PER_NODE=104
+    MEM_PER_NODE_GB=500
+    MAX_NODES=100
+    ;;
+  expresssr)
+    CORES_PER_NODE=104
+    MEM_PER_NODE_GB=500
+    MAX_NODES=20
+    ;;
+  *)
+    echo "ERROR: Unsupported Gadi compute queue '${PBS_QUEUE}' in config.env." >&2
+    echo "Choose one of: normal (48c/190GB, max 432 nodes), express (48c/190GB, max 66 nodes), normalsr (104c/500GB, max 100 nodes), expresssr (104c/500GB, max 20 nodes)." >&2
+    exit 1
+    ;;
+esac
+
 if [[ ! -d "${PROJECT_DIR}" ]]; then
   echo "ERROR: PROJECT_DIR does not exist: ${PROJECT_DIR}" >&2
   exit 1
@@ -77,24 +108,6 @@ if [[ "${STAGE2_ONLY}" == "true" ]]; then
   exit 0
 fi
 
-# Validate queue geometry & thread divisibility before submitting
-# Note: NCI Gadi caps requestable PBS mem per node at 190GB (normal/express, 192GB phys)
-# and 500GB (normalsr/expresssr, 512GiB phys) to reserve OS overhead.
-case "${PBS_QUEUE}" in
-  normalsr*|expresssr*)
-    CORES_PER_NODE=104
-    MEM_PER_NODE_GB=500
-    ;;
-  normal*|express*)
-    CORES_PER_NODE=48
-    MEM_PER_NODE_GB=190
-    ;;
-  *)
-    CORES_PER_NODE=48
-    MEM_PER_NODE_GB=190
-    ;;
-esac
-
 case "${PARALLEL_MODE}" in
   xds|geometry|refine) ;;
   *)
@@ -103,8 +116,48 @@ case "${PARALLEL_MODE}" in
     ;;
 esac
 
-if (( NODES < 1 )); then
-  echo "ERROR: NODES (${NODES}) must be >= 1." >&2
+if (( NODES < 1 || NODES > MAX_NODES )); then
+  echo "ERROR: NODES (${NODES}) for queue '${PBS_QUEUE}' must be between 1 and ${MAX_NODES} (official NCI Gadi limit)." >&2
+  exit 1
+fi
+
+TOTAL_NCPUS=$(( NODES * CORES_PER_NODE ))
+
+# Validate WALLTIME_XDS against NCI Gadi official walltime-by-core-count tiers (10# avoids octal on 08/09)
+if [[ ! "${WALLTIME_XDS}" =~ ^([0-9]{1,3}):([0-5][0-9]):([0-5][0-9])$ ]]; then
+  echo "ERROR: WALLTIME_XDS (${WALLTIME_XDS}) must use HH:MM:SS format with MM and SS in 00-59." >&2
+  exit 1
+fi
+WT_SEC=$(( 10#${BASH_REMATCH[1]} * 3600 + 10#${BASH_REMATCH[2]} * 60 + 10#${BASH_REMATCH[3]} ))
+if (( WT_SEC <= 0 )); then
+  echo "ERROR: WALLTIME_XDS (${WALLTIME_XDS}) must be greater than 00:00:00." >&2
+  exit 1
+fi
+MAX_WT_HR=48
+case "${PBS_QUEUE}" in
+  normal)
+    if (( TOTAL_NCPUS <= 672 )); then MAX_WT_HR=48
+    elif (( TOTAL_NCPUS <= 1440 )); then MAX_WT_HR=24
+    elif (( TOTAL_NCPUS <= 2976 )); then MAX_WT_HR=10
+    else MAX_WT_HR=5; fi
+    ;;
+  express)
+    if (( TOTAL_NCPUS <= 480 )); then MAX_WT_HR=24
+    else MAX_WT_HR=5; fi
+    ;;
+  normalsr)
+    if (( TOTAL_NCPUS <= 1040 )); then MAX_WT_HR=48
+    elif (( TOTAL_NCPUS <= 2080 )); then MAX_WT_HR=24
+    elif (( TOTAL_NCPUS <= 4160 )); then MAX_WT_HR=10
+    else MAX_WT_HR=5; fi
+    ;;
+  expresssr)
+    if (( TOTAL_NCPUS <= 1040 )); then MAX_WT_HR=24
+    else MAX_WT_HR=5; fi
+    ;;
+esac
+if (( WT_SEC > MAX_WT_HR * 3600 )); then
+  echo "ERROR: WALLTIME_XDS (${WALLTIME_XDS}) exceeds NCI Gadi '${PBS_QUEUE}' limit of ${MAX_WT_HR}:00:00 for ${TOTAL_NCPUS} cores." >&2
   exit 1
 fi
 
@@ -134,6 +187,13 @@ TOTAL_JOBFS="$(( NODES * JOBFS_PER_NODE ))GB"
 # Optional Stage 0: Raw Image Conversion (MRC / EMD / NXS -> SMV)
 STAGE1_DEP=()
 if [[ "${WITH_CONVERT}" == "true" ]]; then
+  case "${CONVERT_QUEUE}" in
+    normal|express|normalsr|expresssr) ;;
+    *)
+      echo "ERROR: Unsupported CONVERT_QUEUE '${CONVERT_QUEUE}' in config.env. Choose one of: normal, express, normalsr, expresssr." >&2
+      exit 1
+      ;;
+  esac
   if [[ "${CONVERT_GENERATE_XDS}" == "true" && ! -f "${SETTINGS_TXT}" ]]; then
     echo "ERROR: CONVERT_GENERATE_XDS=true but SETTINGS_TXT not found: ${SETTINGS_TXT}" >&2
     exit 1
@@ -171,7 +231,6 @@ else
   fi
 fi
 
-TOTAL_NCPUS=$(( NODES * CORES_PER_NODE ))
 TOTAL_MEM="$(( NODES * MEM_PER_NODE_GB ))GB"
 STAGE1_RES="ncpus=${TOTAL_NCPUS},mem=${TOTAL_MEM},jobfs=${TOTAL_JOBFS},walltime=${WALLTIME_XDS},storage=${PBS_STORAGE}"
 if [[ "${USE_IOINTENSIVE}" == "true" ]]; then
