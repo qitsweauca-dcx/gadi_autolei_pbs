@@ -399,7 +399,7 @@
     <span class="hero-pill">NCI Australia &middot; Gadi Supercomputer Full-Workflow Guide</span>
     <h1>AutoLEI on NCI Gadi — End-to-End Parallel Computing Guide</h1>
     <p>
-      Complete headless batch pipeline tailored for Gadi (PBS Pro, Lustre <code>/scratch</code> &amp; <code>/g/data</code>, local NVMe <code>$PBS_JOBFS</code>), covering <strong>Raw Convert → XDS → Phase Analysis → CellCorr → XDSRefine &amp; Geometry → Auto-Picker → Merge → Cluster → SHELX/SHELXT</strong> with <strong>OpenMPI (<code>nci-parallel</code>) + OpenMP (<code>xds_par</code>)</strong>.
+      Complete headless batch pipeline tailored for Gadi (PBS Pro, Lustre <code>/scratch</code> &amp; <code>/g/data</code>, local NVMe <code>$PBS_JOBFS</code>), covering <strong>Raw Convert → Round 1 P1 XDS &amp; Phase Analysis → Round 2 CellCorr &amp; Cell-Mode XDS → Round 3 XDSRefine → Auto-Picker → Merge → Cluster → SHELX/SHELXT</strong> with <strong>OpenMPI (<code>nci-parallel</code>) + OpenMP (<code>xds_par</code>)</strong>.
     </p>
     <div class="hero-tags">
       <span class="hero-tag">PBS Pro (3-Stage Chain)</span>
@@ -723,21 +723,32 @@ qsub autolei_gadi_allinone.pbs
 
   <!-- 6. STAGE 2 -->
   <section id="stage2">
-    <h2>6. Round 2: CellCorr, XDSRefine, Auto-Picker, Merge &amp; SHELX</h2>
+    <h2>6. Round 2 (CellCorr), Round 3 (XDSRefine), Merge &amp; SHELX</h2>
     <div class="card">
-      <p>After inspecting Round 1's <code>xdsrunner.xlsx</code> and <code>phase_reports/phase_analysis_summary.txt</code>, set your target space group, unit cell, refinement options, and optional auto-picker thresholds in <code>config.env</code>:</p>
-      <div class="code-wrap"><button class="copy-btn" type="button">Copy</button><pre><code># 1. CellCorr parameters
-CELL_SG_NUMBER="14"
-CELL_CONSTANTS="10.5 12.2 15.8 90 98.4 90"
-USE_CELL_MODE=true
+      <div class="callout callout-info" style="margin-top:0;">
+        <strong>Why Round 2 (<code>CellCorr</code>) and Round 3 (<code>XDSRefine</code>) are separate runs:</strong>
+        <code>CellCorr</code> updates <code>XDS.INP</code> while Round-1 P1 <code>XPARM.XDS</code>/<code>.LP</code> files stay on disk. Always run <strong>Round 2</strong> with <code>PARALLEL_MODE="xds"</code> + <code>USE_CELL_MODE=true</code> first to regenerate symmetry-matched outputs, then run <strong>Round 3</strong> with <code>PARALLEL_MODE="refine"</code> (without <code>--apply-cell</code>). The scripts and CLI enforce this safeguard automatically.
+      </div>
 
-# 2. Parallel XDSRefine (divergence, scale outliers, joint geometry) + XDS (--cell)
+      <h3>Round 2 — Apply CellCorr &amp; Run Parallel Cell-Mode XDS</h3>
+      <p>After inspecting Round 1's <code>xdsrunner.xlsx</code> and <code>phase_reports/phase_analysis_summary.txt</code>, set your target space group and unit cell in <code>config.env</code>:</p>
+      <div class="code-wrap"><button class="copy-btn" type="button">Copy</button><pre><code>CELL_SG_NUMBER="14"
+CELL_CONSTANTS="10.5 12.2 15.8 90 98.4 90"
+PARALLEL_MODE="xds"
+USE_CELL_MODE=true</code></pre></div>
+      <div class="code-wrap"><button class="copy-btn" type="button">Copy</button><pre><code># Apply CellCorr to all XDS.INP, run multi-node cell-mode XDS, and build xdsrunner2.xlsx
+./submit_pipeline.sh --apply-cell</code></pre></div>
+
+      <h3>Round 3 (Optional) — Parallel XDSRefine, Auto-Picker, Merge, Cluster &amp; SHELX</h3>
+      <p>Once Round 2 completes, switch to <code>PARALLEL_MODE="refine"</code> and enable your Stage 2 merge/cluster/SHELX steps (note <code>cluster</code> automatically runs <code>merge</code> + SHELX export inside each <code>merge/dis1-cls*</code> folder, while <code>RUN_SHELX</code>/<code>RUN_SHELXT</code> target <code>${MERGE_FOLDER}</code>):</p>
+      <div class="code-wrap"><button class="copy-btn" type="button">Copy</button><pre><code># 1. Parallel XDSRefine (divergence, scale outliers, joint ED geometry) + XDS (--cell)
 PARALLEL_MODE="refine"
+USE_CELL_MODE=true
 REFINE_DIVERGENCE=true
 REFINE_SCALE="2.0"
 REFINE_GEOMETRY=true
 
-# 3. Auto-filter xdsrunner2.xlsx -> xdspicker.xlsx, then merge, cluster, SHELX &amp; SHELXT
+# 2. Auto-filter xdsrunner2.xlsx -&gt; xdspicker.xlsx, then merge, cluster, SHELX &amp; SHELXT
 AUTO_FILTER_PICKER=true
 PICKER_MIN_ISA="3.0"
 PICKER_MIN_CC12="80"
@@ -750,11 +761,10 @@ RUN_CLUSTER=true
 CLUSTER_DISTANCE="0.25"
 RUN_SHELX=true
 RUN_SHELXT=true</code></pre></div>
-      <p>Submit Round 2 (runs CellCorr first, then chains multi-node parallel XDSRefine → Stage 2):</p>
-      <div class="code-wrap"><button class="copy-btn" type="button">Copy</button><pre><code># Apply CellCorr and launch Round 2 (Stage 1 refine -> Stage 2 merge/SHELX)
-./submit_pipeline.sh --apply-cell
+      <div class="code-wrap"><button class="copy-btn" type="button">Copy</button><pre><code># Submit Round 3 (WITHOUT --apply-cell)
+./submit_pipeline.sh
 
-# Or re-run Stage 2 alone (e.g., tweaking picker thresholds or cluster distance)
+# Or re-run Stage 2 alone (e.g., adjusting picker/cluster cutoffs or running SHELXT on merge/dis1-cls1)
 ./submit_pipeline.sh --stage2-only</code></pre></div>
     </div>
   </section>
@@ -950,16 +960,23 @@ tail -f /scratch/&lt;YOUR_PROJ&gt;/$USER/microed_project/pbs_logs/xds_parallel_*
         </details>
 
         <details class="cli-acc">
-          <summary><span><span class="cli-badge">Round 2</span>CellCorr + Parallel XDSRefine + Auto-Picker + Merge + SHELX / SHELXT</span><span class="acc-summary-meta">Full headless pipeline</span></summary>
+          <summary><span><span class="cli-badge">Round 2 &amp; 3</span>Round 2 CellCorr + Cell-Mode XDS → Round 3 XDSRefine + Merge + SHELX / SHELXT</span><span class="acc-summary-meta">Full headless pipeline</span></summary>
           <div class="acc-body">
-            <div class="code-wrap"><button class="copy-btn" type="button">Copy</button><pre><code>./autolei-gadi submit -P xy12 -q normal --nodes 2 --cores-per-task 12 \
+            <div class="code-wrap"><button class="copy-btn" type="button">Copy</button><pre><code># Round 2: Apply CellCorr and run multi-node cell-mode XDS (generates symmetry-matched XPARM.XDS + xdsrunner2.xlsx)
+./autolei-gadi submit -P xy12 -q normal --nodes 2 --cores-per-task 12 \
   --project-dir /scratch/xy12/$USER/microed_project \
   --cell-corr --sg 14 --cell "10.5 12.2 15.8 90 98.4 90" \
-  --parallel-mode refine --cell-mode \
+  --parallel-mode xds --cell-mode \
+  --save-script round2_cell_xds.pbs --dry-run
+
+# Round 3 (after Round 2 completes): Parallel XDSRefine + Auto-Picker + Merge + Cluster + SHELX/SHELXT
+./autolei-gadi submit -P xy12 -q normal --nodes 2 --cores-per-task 12 \
+  --project-dir /scratch/xy12/$USER/microed_project \
+  --no-cell-corr --parallel-mode refine --cell-mode \
   --auto-picker --picker-min-isa 3.0 --picker-min-cc12 80 --picker-sg 14 \
-  --cluster --cluster-distance 0.25 \
-  --merge --accept-warnings --shelx --shelxt \
-  --save-script round2_refine_merge.pbs --dry-run</code></pre></div>
+  --merge --accept-warnings --cluster --cluster-distance 0.25 \
+  --shelx --shelxt \
+  --save-script round3_refine_merge.pbs --dry-run</code></pre></div>
           </div>
         </details>
 
@@ -971,9 +988,13 @@ tail -f /scratch/&lt;YOUR_PROJ&gt;/$USER/microed_project/pbs_logs/xds_parallel_*
 ./autolei-gadi submit --mode modular --action with-convert \
   -P xy12 -q normal --nodes 4 --cores-per-task 12 --convert-format mrc --xds-generate
 
-# Modular Round 2 (CellCorr + XDSRefine -&gt; Stage 2) or Stage 2 only
+# Modular Round 2 (CellCorr + Cell-Mode XDS -&gt; Stage 2)
 ./autolei-gadi submit --mode modular --action apply-cell \
-  -P xy12 --sg 14 --cell "10.5 12.2 15.8 90 98.4 90" --parallel-mode refine --cell-mode
+  -P xy12 --sg 14 --cell "10.5 12.2 15.8 90 98.4 90" --parallel-mode xds --cell-mode
+
+# Modular Round 3 (XDSRefine -&gt; Stage 2 Merge/Cluster/SHELX) or Stage 2 only
+./autolei-gadi submit --mode modular --action standard \
+  -P xy12 --parallel-mode refine --cell-mode --merge --cluster --shelx
 ./autolei-gadi submit --mode modular --action stage2-only -P xy12 --merge --cluster --shelx
 
 # Chain a custom or rendered PBS script after an existing job ID
@@ -1240,14 +1261,15 @@ RUN_CONVERT=false
 CONVERT_FORMAT="mrc"        # "mrc", "emd", or "nxs"
 RUN_XDS_GENERATE=false      # true -&gt; generate XDS.INP files from SETTINGS_TXT
 
-# 1. Optional Unit-Cell Correction (CellCorr) — enable for Round 2 after Phase Analysis
+# 1. Optional Unit-Cell Correction (CellCorr) — enable for Round 2 ONLY (with PARALLEL_MODE="xds" + USE_CELL_MODE=true)
+#    For Round 3 refinement, set RUN_CELL_CORR=false, PARALLEL_MODE="refine", USE_CELL_MODE=true.
 RUN_CELL_CORR=false
 CELL_SG_NUMBER=""           # e.g., "14" (integer 1-230)
 CELL_CONSTANTS=""           # e.g., "10.5 12.2 15.8 90 98.4 90" (6 values)
 
 # 2. Multi-Node Parallel Stage (xds | geometry | refine)
 RUN_PARALLEL_STAGE=true
-PARALLEL_MODE="xds"         # "xds" | "geometry" | "refine"
+PARALLEL_MODE="xds"         # Round 1/2: "xds" | Round 3 (after Round-2 cell-mode XDS): "refine" or "geometry"
 USE_CELL_MODE=false         # true -&gt; --cell mode (writes/reads xdsrunner2.xlsx)
 
 # XDSRefine options (used only when PARALLEL_MODE="refine")
@@ -1301,6 +1323,13 @@ case "${PARALLEL_MODE}" in
     exit 1
     ;;
 esac
+
+if [[ "${RUN_CELL_CORR}" == "true" &amp;&amp; "${RUN_PARALLEL_STAGE}" == "true" &amp;&amp; "${PARALLEL_MODE}" != "xds" ]]; then
+  echo "ERROR: Cannot combine RUN_CELL_CORR=true with PARALLEL_MODE=\"${PARALLEL_MODE}\" in the same job." &gt;&amp;2
+  echo "Why: CellCorr updates XDS.INP but leaves Round-1 P1 XPARM.XDS/.LP files on disk; ed_refine_geo.py would read stale P1 XPARM.XDS and overwrite UNIT_CELL_CONSTANTS back to P1." &gt;&amp;2
+  echo "Fix: Run Round 2 with RUN_CELL_CORR=true, PARALLEL_MODE=\"xds\", USE_CELL_MODE=true; then run Round 3 with RUN_CELL_CORR=false, PARALLEL_MODE=\"refine\", USE_CELL_MODE=true." &gt;&amp;2
+  exit 1
+fi
 
 module purge
 if [[ -n "${MODULE_OPENMPI}" ]]; then
@@ -2281,7 +2310,7 @@ updated = wf.apply_cell_information(project_dir)
 print(f"Applied cell correction to {len(updated)} XDS.INP file(s).")
 PYEOF
 
-echo "Done. Next: set USE_CELL_MODE=true (and optionally PARALLEL_MODE=\"refine\") in config.env, then run ./submit_pipeline.sh"</code></pre></div>
+echo 'Done. Next (Round 2): set USE_CELL_MODE=true and PARALLEL_MODE="xds" in config.env, then run ./submit_pipeline.sh (run PARALLEL_MODE="refine" only in Round 3 after cell-mode XDS completes).'</code></pre></div>
       </div>
 
       <div class="tab-panel" id="ex-pbs1">
@@ -2764,13 +2793,15 @@ JOBFS_XDS="100GB"                          # Per-node local SSD $PBS_JOBFS (max 
 CONTINUE_ON_DATASET_FAILURE=true           # true -&gt; record failed crystals in pbs_logs/failed_datasets_&lt;JOBID&gt;.tsv and still run Stage 2 for good crystals
 
 # Stage 1 execution mode:
-#   "xds"      -&gt; run XDS (initial P1 or cell-corrected when USE_CELL_MODE=true)
-#   "geometry" -&gt; run standalone joint electron-diffraction geometry refinement per dataset
-#   "refine"   -&gt; apply XDSRefine options below + re-run XDS in cell-corrected mode
+#   "xds"      -&gt; run XDS (Round 1 P1 when USE_CELL_MODE=false; Round 2 cell-corrected when USE_CELL_MODE=true)
+#   "geometry" -&gt; run standalone joint ED geometry refinement per dataset (run AFTER an XDS pass, never right after CellCorr)
+#   "refine"   -&gt; Round 3: apply XDSRefine options below + re-run XDS (--cell); requires Round 2 cell-mode XDS completed first!
 PARALLEL_MODE="xds"
 
-# --- Unit Cell Correction (CellCorr — used by 02b_apply_cell_corr.sh) ---------
-# Set these after inspecting Round-1 phase_reports/ and xdsrunner.xlsx
+# --- Unit Cell Correction (CellCorr — used by 02b_apply_cell_corr.sh in Round 2)
+# Set these after inspecting Round-1 phase_reports/ and xdsrunner.xlsx.
+# IMPORTANT: Always run Round 2 with PARALLEL_MODE="xds" + USE_CELL_MODE=true first
+# before running Round 3 with PARALLEL_MODE="refine" (without --apply-cell).
 CELL_SG_NUMBER=""                          # e.g., "14" (integer 1-230)
 CELL_CONSTANTS=""                          # e.g., "10.5 12.2 15.8 90 98.4 90" (6 values)
 
@@ -2828,10 +2859,10 @@ PICKER_SG=""                               # Optional exact space-group number f
 RUN_MERGE=false                            # Set true once xdspicker.xlsx is ready (runs BEFORE cluster &amp; SHELX)
 MERGE_FOLDER="merge"
 MERGE_ACCEPT_WARNINGS=false
-RUN_CLUSTER=false                          # Set true once merged (reads ${PROJECT_DIR}/merge/XSCALE.LP + correlation-inputs.json; requires MERGE_FOLDER="merge")
+RUN_CLUSTER=false                          # Set true once merged (reads merge/XSCALE.LP + correlation-inputs.json; auto-runs merge + SHELX inside each merge/dis1-cls*)
 CLUSTER_DISTANCE="0.25"
-RUN_SHELX=false                            # Set true to export SHELX (.hkl/.ins/.P4P via XDSCONV; can also run standalone with --stage2-only)
-RUN_SHELXT=false                           # Set true to also run shelxt on the merged folder (requires shelxt in XDS_BIN_DIR)</code></pre></div>
+RUN_SHELX=false                            # Set true to export SHELX (.hkl/.ins/.P4P) for ${MERGE_FOLDER} (can also run standalone with --stage2-only)
+RUN_SHELXT=false                           # Set true to run shelxt on ${MERGE_FOLDER} (e.g. "merge" or "merge/dis1-cls1"; requires shelxt in XDS_BIN_DIR)</code></pre></div>
       </div>
 
       <div class="tab-panel" id="ex-worker">
@@ -3442,8 +3473,14 @@ if [[ "${WITH_CONVERT}" == "true" ]]; then
   STAGE1_DEP=(-W "depend=afterok:${JOB0}")
 else
   if [[ "${APPLY_CELL}" == "true" ]]; then
-    if [[ "${USE_CELL_MODE}" != "true" &amp;&amp; "${PARALLEL_MODE}" == "xds" ]]; then
-      echo "WARNING: --apply-cell was requested while USE_CELL_MODE=false and PARALLEL_MODE=xds (Round 2 normally sets USE_CELL_MODE=true)." &gt;&amp;2
+    if [[ "${PARALLEL_MODE}" != "xds" ]]; then
+      echo "ERROR: Cannot combine --apply-cell with PARALLEL_MODE=\"${PARALLEL_MODE}\" in the same run." &gt;&amp;2
+      echo "Why: CellCorr updates XDS.INP but leaves Round-1 P1 XPARM.XDS/.LP files on disk; ed_refine_geo.py would read the stale P1 XPARM.XDS and overwrite UNIT_CELL_CONSTANTS back to P1." &gt;&amp;2
+      echo "Fix: Run Round 2 with PARALLEL_MODE=\"xds\" and USE_CELL_MODE=true (--apply-cell), then run Round 3 with PARALLEL_MODE=\"refine\" (without --apply-cell)." &gt;&amp;2
+      exit 1
+    fi
+    if [[ "${USE_CELL_MODE}" != "true" ]]; then
+      echo "WARNING: --apply-cell was requested while USE_CELL_MODE=false (Round 2 normally sets USE_CELL_MODE=true so xdsrunner2.xlsx is written)." &gt;&amp;2
     fi
     bash "${SCRIPT_DIR}/02b_apply_cell_corr.sh"
   fi

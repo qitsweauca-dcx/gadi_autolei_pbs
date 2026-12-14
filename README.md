@@ -2,7 +2,7 @@
 
 This kit is purpose-built for **NCI Australia — Gadi** (PBS Pro), covering the **complete headless AutoLEI workflow** end-to-end:
 
-`Raw Convert (MRC/EMD/NXS -> SMV)` → `XDS Input Generation` → `Parallel XDS` → `Phase Analysis` → `Unit-Cell Correction (CellCorr)` → `Parallel XDSRefine & Geometry Refinement` → `Auto-Picker Filtering` → `Merge` → `Cluster` → `SHELX & SHELXT`
+`Raw Convert (MRC/EMD/NXS -> SMV)` → `XDS Input Generation` → `Round 1: Parallel P1 XDS + Phase Analysis` → `Round 2: CellCorr + Parallel Cell-Mode XDS` → `Round 3 (Optional): Parallel XDSRefine` → `Auto-Picker` → `Merge` → `Cluster` → `SHELX & SHELXT`
 
 It scales across multiple compute nodes using **Hybrid OpenMPI (`nci-parallel`) + OpenMP (`xds_par`)** with NUMA-aware core pinning, per-node local SSD (`$PBS_JOBFS`, up to 400 GB/node), and optional access to Gadi's **1 PB I/O Intensive NVMe system** (`-l iointensive=N` mounted at `/iointensive`).
 
@@ -15,7 +15,7 @@ It scales across multiple compute nodes using **Hybrid OpenMPI (`nci-parallel`) 
 3. [One-Time Environment Setup on Gadi](#3-one-time-environment-setup-on-gadi)
 4. [Full End-to-End Workflow Walkthrough](#4-full-end-to-end-workflow-walkthrough)
 5. [`config.env` Parameters, Queues & `iointensive` Storage](#5-configenv-parameters-queues--iointensive-storage)
-6. [Round 2: CellCorr, XDSRefine, Auto-Picker, Merge & SHELX](#6-round-2-cellcorr-xdsrefine-auto-picker-merge--shelx)
+6. [Round 2 (CellCorr), Round 3 (XDSRefine), Merge & SHELX](#6-round-2-cellcorr-round-3-xdsrefine-merge--shelx)
 7. [Monitoring, SU Accounting & Troubleshooting](#7-monitoring-su-accounting--troubleshooting)
 8. [CLI Reference (`autolei-gadi`)](#8-cli-reference-autolei-gadi)
 
@@ -220,24 +220,40 @@ During Stage 1, each compute node runs `PPR = cores_per_node / NCORES_PER_TASK` 
 
 ---
 
-## 6. Round 2: CellCorr, XDSRefine, Auto-Picker, Merge & SHELX
+## 6. Round 2 (CellCorr), Round 3 (XDSRefine), Merge & SHELX
 
-Once you have the target space group and unit cell from Round 1's `phase_reports/`:
+After inspecting Round 1's `xdsrunner.xlsx` and `phase_reports/phase_analysis_summary.txt`, follow AutoLEI's standard multi-round HPC progression:
+
+> **Why Round 2 (`CellCorr`) and Round 3 (`XDSRefine`) are separate runs:** `CellCorr` updates `XDS.INP` with your target space group and unit cell while previous Round-1 P1 `XPARM.XDS`/`.LP` files remain on disk. Running `PARALLEL_MODE="xds"` (`USE_CELL_MODE=true`) first in **Round 2** regenerates symmetry-matched `XPARM.XDS`/`.LP` files before **Round 3** (`PARALLEL_MODE="refine"`) refines geometry/divergence/scale against them. Both `submit_pipeline.sh`, `autolei_gadi_allinone.pbs`, and `autolei-gadi` automatically block combining `CellCorr` with `refine`/`geometry` in the same job.
+
+### Round 2: Apply CellCorr & Run Parallel Cell-Mode XDS
 
 1. Update `config.env`:
    ```bash
-   # 1. CellCorr parameters
    CELL_SG_NUMBER="14"
    CELL_CONSTANTS="10.5 12.2 15.8 90 98.4 90"
+   PARALLEL_MODE="xds"
    USE_CELL_MODE=true
+   ```
+2. Submit Round 2 (applies `CellCorr` to all `XDS.INP`, runs multi-node `xds-run --cell`, and rebuilds `xdsrunner2.xlsx`):
+   ```bash
+   ./submit_pipeline.sh --apply-cell
+   ```
 
-   # 2. Run parallel XDSRefine (divergence, scale outliers, geometry) + XDS (--cell)
+### Round 3 (Optional): Parallel XDSRefine + Auto-Picker + Merge / Cluster / SHELX
+
+Once Round 2 finishes and `xdsrunner2.xlsx` looks clean:
+
+1. Update `config.env` (switch `PARALLEL_MODE="refine"` and enable your Stage 2 merge/cluster/SHELX steps):
+   ```bash
+   # Parallel XDSRefine (divergence, scale outliers, joint ED geometry) + XDS (--cell)
    PARALLEL_MODE="refine"
+   USE_CELL_MODE=true
    REFINE_DIVERGENCE=true
    REFINE_SCALE="2.0"
    REFINE_GEOMETRY=true
 
-   # 3. Auto-filter xdsrunner2.xlsx -> xdspicker.xlsx, then merge, cluster, SHELX & SHELXT
+   # Stage 2: Auto-filter xdsrunner2.xlsx -> xdspicker.xlsx, then merge, cluster, SHELX & SHELXT
    AUTO_FILTER_PICKER=true
    PICKER_MIN_ISA="3.0"
    PICKER_MIN_CC12="80"
@@ -251,11 +267,11 @@ Once you have the target space group and unit cell from Round 1's `phase_reports
    RUN_SHELX=true
    RUN_SHELXT=true
    ```
-2. Submit Round 2 (applies CellCorr first, then chains parallel XDSRefine → Stage 2):
+2. Submit Round 3 (**without** `--apply-cell`):
    ```bash
-   ./submit_pipeline.sh --apply-cell
+   ./submit_pipeline.sh
    ```
-3. To re-run **Stage 2 alone** (e.g., adjusting picker thresholds or `CLUSTER_DISTANCE` without re-running XDS):
+3. To re-run **Stage 2 alone** (e.g., tuning picker thresholds, `CLUSTER_DISTANCE`, or running `SHELXT` on a cluster subfolder like `MERGE_FOLDER="merge/dis1-cls1"` — note `cluster` already runs `merge` + SHELX export inside each `merge/dis1-cls*` folder):
    ```bash
    ./submit_pipeline.sh --stage2-only
    ```
@@ -309,7 +325,7 @@ tail -f /scratch/<YOUR_PROJ>/$USER/microed_project/pbs_logs/xds_parallel_*.log
 | `preset` | `./autolei-gadi preset {show\|save\|load} [path.json]` | Shows active defaults, exports a JSON preset, or loads a team JSON preset into `~/.config/autolei_gadi_cli.json` |
 
 <details>
-<summary><strong>Expand: Ready-to-Run CLI Recipes (Test, Round 1, Round 2, Modular, Presets &amp; Monitoring)</strong></summary>
+<summary><strong>Expand: Ready-to-Run CLI Recipes (Test, Round 1, Round 2, Round 3, Modular, Presets &amp; Monitoring)</strong></summary>
 
 #### 1. Single-Node Sub-Node Pilot Test (`allinone` mode)
 ```bash
@@ -334,16 +350,23 @@ tail -f /scratch/<YOUR_PROJ>/$USER/microed_project/pbs_logs/xds_parallel_*.log
   --walltime 02:00:00 --fast-stage --jobfs 250 --datasets 80
 ```
 
-#### 3. Round 2 Full Pipeline (CellCorr + XDSRefine + Auto-Picker + Cluster + Merge + SHELX/SHELXT)
+#### 3. Round 2 (CellCorr + Cell-Mode XDS) & Round 3 (XDSRefine + Merge + Cluster + SHELX/SHELXT)
 ```bash
+# Round 2: Apply CellCorr and run multi-node cell-mode XDS (produces symmetry-matched XPARM.XDS + xdsrunner2.xlsx)
 ./autolei-gadi submit -P xy12 -q normal --nodes 2 --cores-per-task 12 \
   --project-dir /scratch/xy12/$USER/microed_project \
   --cell-corr --sg 14 --cell "10.5 12.2 15.8 90 98.4 90" \
-  --parallel-mode refine --cell-mode \
+  --parallel-mode xds --cell-mode \
+  --save-script round2_cell_xds.pbs --dry-run
+
+# Round 3 (after Round 2 completes): Parallel XDSRefine + Auto-Picker + Merge + Cluster + SHELX/SHELXT
+./autolei-gadi submit -P xy12 -q normal --nodes 2 --cores-per-task 12 \
+  --project-dir /scratch/xy12/$USER/microed_project \
+  --no-cell-corr --parallel-mode refine --cell-mode \
   --auto-picker --picker-min-isa 3.0 --picker-min-cc12 80 --picker-sg 14 \
-  --cluster --cluster-distance 0.25 \
-  --merge --accept-warnings --shelx --shelxt \
-  --save-script round2_refine_merge.pbs --dry-run
+  --merge --accept-warnings --cluster --cluster-distance 0.25 \
+  --shelx --shelxt \
+  --save-script round3_refine_merge.pbs --dry-run
 ```
 
 #### 4. Modular 3-Stage SU-Saving Mode & Dependency Chaining
@@ -352,9 +375,13 @@ tail -f /scratch/<YOUR_PROJ>/$USER/microed_project/pbs_logs/xds_parallel_*.log
 ./autolei-gadi submit --mode modular --action with-convert \
   -P xy12 -q normal --nodes 4 --cores-per-task 12 --convert-format mrc --xds-generate
 
-# Modular Round 2 (CellCorr + XDSRefine -> Stage 2) or Stage 2 only
+# Modular Round 2 (CellCorr + Cell-Mode XDS -> Stage 2)
 ./autolei-gadi submit --mode modular --action apply-cell \
-  -P xy12 --sg 14 --cell "10.5 12.2 15.8 90 98.4 90" --parallel-mode refine --cell-mode
+  -P xy12 --sg 14 --cell "10.5 12.2 15.8 90 98.4 90" --parallel-mode xds --cell-mode
+
+# Modular Round 3 (XDSRefine -> Stage 2 Merge/Cluster/SHELX) or Stage 2 only
+./autolei-gadi submit --mode modular --action standard \
+  -P xy12 --parallel-mode refine --cell-mode --merge --cluster --shelx
 ./autolei-gadi submit --mode modular --action stage2-only -P xy12 --merge --cluster --shelx
 
 # Offline render & chain a custom PBS script after an existing job

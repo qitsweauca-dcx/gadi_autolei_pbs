@@ -154,8 +154,14 @@ if [[ "${WITH_CONVERT}" == "true" ]]; then
   STAGE1_DEP=(-W "depend=afterok:${JOB0}")
 else
   if [[ "${APPLY_CELL}" == "true" ]]; then
-    if [[ "${USE_CELL_MODE}" != "true" && "${PARALLEL_MODE}" == "xds" ]]; then
-      echo "WARNING: --apply-cell was requested while USE_CELL_MODE=false and PARALLEL_MODE=xds (Round 2 normally sets USE_CELL_MODE=true)." >&2
+    if [[ "${PARALLEL_MODE}" != "xds" ]]; then
+      echo "ERROR: Cannot combine --apply-cell with PARALLEL_MODE=\"${PARALLEL_MODE}\" in the same run." >&2
+      echo "Why: CellCorr updates XDS.INP but leaves Round-1 P1 XPARM.XDS/.LP files on disk; ed_refine_geo.py would read the stale P1 XPARM.XDS and overwrite UNIT_CELL_CONSTANTS back to P1." >&2
+      echo "Fix: Run Round 2 with PARALLEL_MODE=\"xds\" and USE_CELL_MODE=true (--apply-cell), then run Round 3 with PARALLEL_MODE=\"refine\" (without --apply-cell)." >&2
+      exit 1
+    fi
+    if [[ "${USE_CELL_MODE}" != "true" ]]; then
+      echo "WARNING: --apply-cell was requested while USE_CELL_MODE=false (Round 2 normally sets USE_CELL_MODE=true so xdsrunner2.xlsx is written)." >&2
     fi
     bash "${SCRIPT_DIR}/02b_apply_cell_corr.sh"
   fi

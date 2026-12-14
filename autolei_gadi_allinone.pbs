@@ -74,14 +74,15 @@ RUN_CONVERT=false
 CONVERT_FORMAT="mrc"        # "mrc", "emd", or "nxs"
 RUN_XDS_GENERATE=false      # true -> generate XDS.INP files from SETTINGS_TXT
 
-# 1. Optional Unit-Cell Correction (CellCorr) — enable for Round 2 after Phase Analysis
+# 1. Optional Unit-Cell Correction (CellCorr) — enable for Round 2 ONLY (with PARALLEL_MODE="xds" + USE_CELL_MODE=true)
+#    For Round 3 refinement, set RUN_CELL_CORR=false, PARALLEL_MODE="refine", USE_CELL_MODE=true.
 RUN_CELL_CORR=false
 CELL_SG_NUMBER=""           # e.g., "14" (integer 1-230)
 CELL_CONSTANTS=""           # e.g., "10.5 12.2 15.8 90 98.4 90" (6 values)
 
 # 2. Multi-Node Parallel Stage (xds | geometry | refine)
 RUN_PARALLEL_STAGE=true
-PARALLEL_MODE="xds"         # "xds" | "geometry" | "refine"
+PARALLEL_MODE="xds"         # Round 1/2: "xds" | Round 3 (after Round-2 cell-mode XDS): "refine" or "geometry"
 USE_CELL_MODE=false         # true -> --cell mode (writes/reads xdsrunner2.xlsx)
 
 # XDSRefine options (used only when PARALLEL_MODE="refine")
@@ -135,6 +136,13 @@ case "${PARALLEL_MODE}" in
     exit 1
     ;;
 esac
+
+if [[ "${RUN_CELL_CORR}" == "true" && "${RUN_PARALLEL_STAGE}" == "true" && "${PARALLEL_MODE}" != "xds" ]]; then
+  echo "ERROR: Cannot combine RUN_CELL_CORR=true with PARALLEL_MODE=\"${PARALLEL_MODE}\" in the same job." >&2
+  echo "Why: CellCorr updates XDS.INP but leaves Round-1 P1 XPARM.XDS/.LP files on disk; ed_refine_geo.py would read stale P1 XPARM.XDS and overwrite UNIT_CELL_CONSTANTS back to P1." >&2
+  echo "Fix: Run Round 2 with RUN_CELL_CORR=true, PARALLEL_MODE=\"xds\", USE_CELL_MODE=true; then run Round 3 with RUN_CELL_CORR=false, PARALLEL_MODE=\"refine\", USE_CELL_MODE=true." >&2
+  exit 1
+fi
 
 module purge
 if [[ -n "${MODULE_OPENMPI}" ]]; then

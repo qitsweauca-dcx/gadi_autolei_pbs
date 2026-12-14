@@ -477,6 +477,19 @@ def validate_config(cfg: Dict[str, Any]) -> Tuple[List[str], List[str], Dict[str
         errors.append("project_dir cannot be empty.")
 
     needs_cell = parse_bool_flag(cfg.get("run_cell_corr")) or (mode == "modular" and mod_act == "--apply-cell")
+    runs_parallel = (mode == "modular" and mod_act != "--stage2-only") or (
+        mode == "allinone" and parse_bool_flag(cfg.get("run_parallel_stage"))
+    )
+    if needs_cell and runs_parallel and par_mode != "xds":
+        errors.append(
+            f"Cannot combine CellCorr with PARALLEL_MODE='{par_mode}' in the same job: "
+            "ed_refine_geo.py reads stale Round-1 P1 XPARM.XDS and overwrites CellCorr UNIT_CELL_CONSTANTS back to P1. "
+            "Run Round 2 with --parallel-mode xds --cell-mode first, then Round 3 with --parallel-mode refine (without CellCorr)."
+        )
+    if needs_cell and runs_parallel and par_mode == "xds" and not parse_bool_flag(cfg.get("use_cell_mode")):
+        warnings.append(
+            "CellCorr is enabled with --no-cell-mode; Round 2 normally passes --cell-mode so xdsrunner2.xlsx is generated."
+        )
     if needs_cell:
         try:
             sg = int(str(cfg["cell_sg_number"]).strip())
@@ -1235,7 +1248,10 @@ def cmd_wizard(_args: argparse.Namespace) -> int:
         if mod_act == "--apply-cell":
             cfg["cell_sg_number"] = prompt_str("Space Group Number (1-230)", str(cfg["cell_sg_number"]))
             cfg["cell_constants"] = prompt_str("Unit Cell (a b c alpha beta gamma)", str(cfg["cell_constants"]))
-        if mod_act != "--stage2-only":
+            cfg["parallel_mode"] = "xds"
+            cfg["use_cell_mode"] = True
+            print("    -> Round 2 CellCorr requires PARALLEL_MODE='xds' and USE_CELL_MODE=true (set automatically; run 'refine' in Round 3).")
+        elif mod_act != "--stage2-only":
             cfg["parallel_mode"] = prompt_str("Parallel mode (xds / geometry / refine)", str(cfg["parallel_mode"])).lower()
             cfg["use_cell_mode"] = prompt_bool("Use cell-corrected mode (--cell)?", bool(cfg["use_cell_mode"]))
     else:
@@ -1243,14 +1259,19 @@ def cmd_wizard(_args: argparse.Namespace) -> int:
         if cfg["run_convert"]:
             cfg["convert_format"] = prompt_str("Raw format (mrc / emd / nxs)", str(cfg["convert_format"])).lower()
         cfg["run_xds_generate"] = prompt_bool("Generate XDS.INP from Input_parameters.txt?", bool(cfg["run_xds_generate"]))
-        cfg["run_cell_corr"] = prompt_bool("Run CellCorr (apply SG & unit cell to all XDS.INP)?", bool(cfg["run_cell_corr"]))
+        cfg["run_cell_corr"] = prompt_bool("Run CellCorr (apply SG & unit cell to all XDS.INP — Round 2)?", bool(cfg["run_cell_corr"]))
         if cfg["run_cell_corr"]:
             cfg["cell_sg_number"] = prompt_str("Space Group Number (1-230)", str(cfg["cell_sg_number"]))
             cfg["cell_constants"] = prompt_str("Unit Cell (a b c alpha beta gamma)", str(cfg["cell_constants"]))
         cfg["run_parallel_stage"] = prompt_bool("Run Multi-Node Parallel Stage?", bool(cfg["run_parallel_stage"]))
         if cfg["run_parallel_stage"]:
-            cfg["parallel_mode"] = prompt_str("Parallel mode (xds / geometry / refine)", str(cfg["parallel_mode"])).lower()
-            cfg["use_cell_mode"] = prompt_bool("Use cell-corrected mode (--cell)?", bool(cfg["use_cell_mode"]))
+            if cfg["run_cell_corr"]:
+                cfg["parallel_mode"] = "xds"
+                cfg["use_cell_mode"] = True
+                print("    -> Round 2 CellCorr requires PARALLEL_MODE='xds' and USE_CELL_MODE=true (set automatically; run 'refine' in Round 3).")
+            else:
+                cfg["parallel_mode"] = prompt_str("Parallel mode (xds / geometry / refine)", str(cfg["parallel_mode"])).lower()
+                cfg["use_cell_mode"] = prompt_bool("Use cell-corrected mode (--cell)?", bool(cfg["use_cell_mode"]))
 
     cfg["run_phase_analyse"] = prompt_bool("Run phase-analyse (cell grouping & symmetry)?", bool(cfg["run_phase_analyse"]))
     cfg["auto_filter_picker"] = prompt_bool("Auto-filter workbook into xdspicker.xlsx?", bool(cfg["auto_filter_picker"]))

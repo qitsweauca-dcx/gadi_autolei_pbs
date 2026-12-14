@@ -67,4 +67,4 @@ updated = wf.apply_cell_information(project_dir)
 print(f"Applied cell correction to {len(updated)} XDS.INP file(s).")
 PYEOF
 
-echo "Done. Next: set USE_CELL_MODE=true (and optionally PARALLEL_MODE=\"refine\") in config.env, then run ./submit_pipeline.sh"
+echo 'Done. Next (Round 2): set USE_CELL_MODE=true and PARALLEL_MODE="xds" in config.env, then run ./submit_pipeline.sh (run PARALLEL_MODE="refine" only in Round 3 after cell-mode XDS completes).'
